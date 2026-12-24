@@ -373,22 +373,25 @@ a:focus-visible {
   height: auto;
 }
 
-/* Living Garden Bed on Hub */
+/* Living Potted Garden Terrace on Hub */
 .garden-bed {
   width: 100%;
   max-width: 920px;
   position: relative;
-  padding: 20px 24px 0;
+  padding: 14px 18px 0;
   border-radius: 36px;
   background: rgba(255, 255, 255, 0.52);
   border: 3px solid rgba(76, 175, 80, 0.25);
   overflow: hidden;
 }
 
+.garden-header {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 4px;
+}
+
 .garden-count-pill {
-  position: absolute;
-  top: 12px;
-  right: 16px;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -399,11 +402,21 @@ a:focus-visible {
   font-weight: 800;
   font-size: 0.92rem;
   color: var(--soil-brown);
-  z-index: 2;
 }
 
-.garden-flower-btn {
-  position: relative;
+.garden-pots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 14px 10px;
+  padding: 6px 4px 18px;
+}
+
+.garden-pot-slot {
+  flex: 0 0 auto;
+  width: 78px;
+  min-height: 112px;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -412,77 +425,68 @@ a:focus-visible {
   transition: transform 0.16s ease;
 }
 
+.garden-pot-slot.is-growing {
+  opacity: 0.92;
+}
+
+.pot-plant {
+  width: 74px;
+  height: 84px;
+  margin-bottom: -12px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+}
+
+.pot-plant svg {
+  width: 100%;
+  height: 100%;
+}
+
+.pot-base {
+  width: 68px;
+  height: 34px;
+  position: relative;
+  z-index: 2;
+  display: block;
+  filter: drop-shadow(0 3px 3px rgba(92, 64, 51, 0.18));
+}
+
+.pot-base svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 .garden-flower-btn:hover {
   transform: translateY(-4px) scale(1.06);
 }
 
-.garden-flower-btn.flower-pop svg {
+.garden-flower-btn:active {
+  transform: scale(0.95);
+}
+
+.garden-flower-btn.flower-pop .pot-plant svg {
   animation: growPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.garden-flower-letter {
-  position: absolute;
-  bottom: 8px;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 2px solid var(--soil-brown);
-  font-family: var(--letter-font);
-  font-size: 0.85rem;
-  font-weight: 700;
-  line-height: 20px;
-  color: var(--soil-brown);
-  z-index: 2;
-}
-
-.garden-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  flex-wrap: nowrap;
-  gap: 8px;
-  min-height: 118px;
-  padding: 0 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.garden-row::-webkit-scrollbar {
-  display: none;
-}
-
-.garden-slot {
-  flex: 0 0 auto;
-  width: 82px;
-  height: 108px;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  transform-origin: bottom center;
-}
-
-.garden-slot.active-sprout {
-  width: 98px;
-  height: 118px;
-}
-
-.garden-slot.flower-sway svg {
+.garden-pot-slot.flower-sway .pot-plant svg {
   transform-origin: bottom center;
   animation: flowerSway 4.2s ease-in-out infinite;
 }
 
-.garden-slot:nth-child(even).flower-sway svg {
+.garden-pot-slot:nth-child(even).flower-sway .pot-plant svg {
   animation-delay: -1.6s;
   animation-duration: 4.8s;
 }
 
 .garden-soil {
-  height: 28px;
-  margin: -10px -24px 0;
+  height: 20px;
+  margin: 0 -18px;
   background: linear-gradient(180deg, #6E4D3E 0%, var(--soil-brown) 100%);
-  border-top: 7px solid var(--sprout-green);
+  border-top: 6px solid var(--sprout-green);
 }
 
 /* Play Mode Common Layout */
@@ -666,31 +670,45 @@ a:focus-visible {
   background: var(--sunlit-soft);
 }
 
+.hunt-streak-bar.is-relearning {
+  padding: 2px 12px;
+  border-color: var(--berry-coral);
+  background: var(--berry-soft);
+}
+
+.hunt-streak-bar.is-relearning .streak-pip.filled {
+  background: var(--berry-coral);
+  border-color: #C95B5B;
+}
+
 .streak-flower-mini {
-  width: 30px;
-  height: 36px;
+  width: 24px;
+  height: 24px;
   display: grid;
   place-items: center;
 }
 
 .streak-flower-mini svg {
-  width: 28px;
-  height: 34px;
+  width: 20px;
+  height: 20px;
 }
 
 .streak-case-chip {
-  font-family: var(--letter-font);
-  font-weight: 700;
-  font-size: 1.05rem;
-  min-width: 26px;
+  width: 26px;
   height: 26px;
-  padding: 0 6px;
+  padding: 0;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   background: #E3F2FD;
   color: #2979B8;
+}
+
+.streak-case-chip svg {
+  width: 16px;
+  height: 16px;
+  display: block;
 }
 
 .hunt-streak-bar.form-lower .streak-case-chip {
@@ -1397,6 +1415,85 @@ a:focus-visible {
   border-color: #90CAF9;
 }
 
+.mastery-cell.is-relearning {
+  background: #FFF6F6;
+  border-color: var(--berry-coral);
+}
+
+.mastery-cell.is-active {
+  box-shadow: 0 0 0 2px var(--sprout-green);
+}
+
+.mastery-cell-attempts {
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--sprout-dark);
+}
+
+.mastery-cell-meta.muted {
+  opacity: 0.68;
+}
+
+.recent-dots {
+  display: flex;
+  gap: 3px;
+  margin-top: 2px;
+}
+
+.recent-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.recent-dot.ok {
+  background: var(--sprout-green);
+}
+
+.recent-dot.miss {
+  background: var(--berry-coral);
+}
+
+/* Parent Corner In-Progress Set Chips */
+.in-progress-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.in-progress-chip {
+  display: inline-flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--sky-cream);
+  border: 2px solid var(--sprout-green);
+  min-width: 108px;
+}
+
+.in-progress-chip.split {
+  background: #F3F9FE;
+  border-color: var(--sky-blue);
+}
+
+.in-progress-chip.relearning {
+  background: #FFF6F6;
+  border-color: var(--berry-coral);
+}
+
+.ipc-letter {
+  font-family: var(--letter-font);
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: var(--soil-brown);
+}
+
+.ipc-meta {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--soil-light);
+}
+
 .mastery-cell-flower svg {
   width: 32px;
   height: 38px;
@@ -1746,6 +1843,21 @@ a:focus-visible {
     padding: 0 2px;
   }
 
+  .garden-pot-slot {
+    width: 70px;
+    min-height: 102px;
+  }
+
+  .pot-plant {
+    width: 66px;
+    height: 76px;
+  }
+
+  .pot-base {
+    width: 60px;
+    height: 30px;
+  }
+
   .slider-picture-reveal {
     left: auto;
     right: 6px;
@@ -1757,7 +1869,7 @@ a:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .cloud,
   .sun-btn,
-  .garden-slot.flower-sway svg,
+  .garden-pot-slot.flower-sway .pot-plant svg,
   .speaker-btn::after,
   .track-chevron,
   .drag-bug.idle-wiggle svg {

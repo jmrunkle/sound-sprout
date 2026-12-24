@@ -83,28 +83,45 @@ export function startSoundHunt(container, ctx) {
   };
 
   function pickRound() {
-    const active = ctx.getActiveSounds();
-    const pool = active.length ? active : ctx.allSounds.filter((s) => s.group === "group1");
-
-    // Deduplicate by phonemeId when choosing cards so c and k never collide
-    const uniquePhonemeIds = new Set(pool.map((s) => s.phonemeId));
-    const desiredCount = Math.min(ctx.getHuntChoices(), uniquePhonemeIds.size);
-
     const masteryMap = ctx.getLetterMastery();
-    const target = ctx.mastery.pickSoundTarget(pool, masteryMap, lastTargetId) || pool[0];
+    const inProgressIds = ctx.getInProgressIds();
+    const target =
+      ctx.mastery.pickSoundTarget(ctx.allSounds, masteryMap, inProgressIds, lastTargetId) ||
+      ctx.allSounds[0];
     const progress = ctx.mastery.getLetterProgress(masteryMap, target.id);
     const drillForm = ctx.mastery.pickDrillForm(progress, lastForm);
     lastTargetId = target.id;
     lastForm = drillForm;
 
+    // Build distractor pool strictly from introduced sounds (in-progress + mastered)
+    const inProgressSet = new Set(inProgressIds);
+    const introducedPool = ctx.allSounds.filter((s) => {
+      if (s.id === target.id) return false;
+      if (inProgressSet.has(s.id)) return true;
+      return ctx.mastery.getLetterProgress(masteryMap, s.id).mastered;
+    });
+
+    const uniquePhonemes = new Set([target.phonemeId, ...introducedPool.map((s) => s.phonemeId)]);
+    const desiredCount = Math.min(ctx.getHuntChoices(), Math.max(2, uniquePhonemes.size));
+
     const chosen = [target];
     const usedPhonemes = new Set([target.phonemeId]);
 
-    for (const item of shuffle(pool)) {
+    for (const item of shuffle(introducedPool)) {
       if (chosen.length >= desiredCount) break;
       if (usedPhonemes.has(item.phonemeId)) continue;
       chosen.push(item);
       usedPhonemes.add(item.phonemeId);
+    }
+
+    // Safety fallback if < 2 unique introduced phonemes exist (e.g. only c + k)
+    if (chosen.length < 2) {
+      for (const item of ctx.allSounds) {
+        if (usedPhonemes.has(item.phonemeId)) continue;
+        chosen.push(item);
+        usedPhonemes.add(item.phonemeId);
+        break;
+      }
     }
 
     return { target, drillForm, progress, cards: shuffle(chosen) };
@@ -117,10 +134,46 @@ export function startSoundHunt(container, ctx) {
     return drillForm === "upper" ? card.upper : card.lower;
   }
 
-  function renderStreakIndicator(target, drillForm, progress) {
+  function renderCaseSymbolSvg(isUpper) {
+    if (isUpper) {
+      // Generic tall block on a baseline = uppercase (zero letter hint)
+      return `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+        <line x1="2" y1="16.5" x2="18" y2="16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity="0.45"/>
+        <rect x="4.5" y="3" width="11" height="12.5" rx="2.5" fill="currentColor"/>
+      </svg>`;
+    }
+    // Generic short block on the same baseline = lowercase (zero letter hint)
+    return `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+      <line x1="2" y1="16.5" x2="18" y2="16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity="0.45"/>
+      <rect x="6" y="8.5" width="8" height="7" rx="2.2" fill="currentColor"/>
+    </svg>`;
+  }
+
+  function renderGenericFlowerSvg() {
+    // Neutral blossom icon so flower species cannot spoil the target letter
+    return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <circle cx="12" cy="6.5" r="3.6" fill="#F4C430" stroke="#5C4033" stroke-width="1.2"/>
+      <circle cx="17.2" cy="10.3" r="3.6" fill="#F4C430" stroke="#5C4033" stroke-width="1.2"/>
+      <circle cx="15.2" cy="16.4" r="3.6" fill="#F4C430" stroke="#5C4033" stroke-width="1.2"/>
+      <circle cx="8.8" cy="16.4" r="3.6" fill="#F4C430" stroke="#5C4033" stroke-width="1.2"/>
+      <circle cx="6.8" cy="10.3" r="3.6" fill="#F4C430" stroke="#5C4033" stroke-width="1.2"/>
+      <circle cx="12" cy="12" r="3.2" fill="#FFF3C4" stroke="#5C4033" stroke-width="1.2"/>
+    </svg>`;
+  }
+
+  function renderStreakIndicator(drillForm, progress) {
+    if (progress.phase === "mastered" && progress.needsRelearning) {
+      const filled = progress.relearnStreak;
+      const total = ctx.mastery.RELEARN_TARGET;
+      return `<div class="hunt-streak-bar is-relearning" aria-label="Re-learning progress">
+        <span class="streak-flower-mini">${renderGenericFlowerSvg()}</span>
+        ${Array.from({ length: total }, (_, i) => `<span class="streak-pip ${i < filled ? "filled" : ""}"></span>`).join("")}
+      </div>`;
+    }
+
     if (progress.phase === "mastered" && progress.upperMastered) {
       return `<div class="hunt-streak-bar is-mastered" aria-label="Mastered">
-        <span class="streak-flower-mini">${ctx.svgs.flower(target.id)}</span>
+        <span class="streak-flower-mini">${renderGenericFlowerSvg()}</span>
       </div>`;
     }
 
@@ -135,9 +188,8 @@ export function startSoundHunt(container, ctx) {
     const isUpper = drillForm === "upper";
     const filled = isUpper ? progress.upperStreak : progress.lowerStreak;
     const total = ctx.mastery.SPLIT_TARGET;
-    const badgeGlyph = isUpper ? target.upper : target.lower;
     return `<div class="hunt-streak-bar is-split ${isUpper ? "form-upper" : "form-lower"}" aria-label="${isUpper ? "Uppercase" : "Lowercase"} progress">
-      <span class="streak-case-chip">${badgeGlyph}</span>
+      <span class="streak-case-chip">${renderCaseSymbolSvg(isUpper)}</span>
       ${Array.from({ length: total }, (_, i) => `<span class="streak-pip ${i < filled ? "filled" : ""}"></span>`).join("")}
     </div>`;
   }
@@ -156,7 +208,7 @@ export function startSoundHunt(container, ctx) {
             ${ctx.svgs.speaker()}
           </button>
           <div id="huntStreakWrap">
-            ${renderStreakIndicator(target, drillForm, currentProgress)}
+            ${renderStreakIndicator(drillForm, currentProgress)}
           </div>
         </div>
         <div class="cards-grid count-${cards.length}" id="huntCards">
@@ -217,7 +269,7 @@ export function startSoundHunt(container, ctx) {
           if (!roundHadMiss) {
             const { progress: nextProg, event } = ctx.recordSoundAttempt(target.id, drillForm, true);
             currentProgress = nextProg;
-            streakWrap.innerHTML = renderStreakIndicator(target, drillForm, currentProgress);
+            streakWrap.innerHTML = renderStreakIndicator(drillForm, currentProgress);
 
             if (event === "split") {
               ctx.audio.playSfx("split");
@@ -236,6 +288,14 @@ export function startSoundHunt(container, ctx) {
               schedule(renderRound, 2900);
               return;
             }
+
+            if (event === "relearn_complete") {
+              ctx.audio.playSfx("bloom");
+              ctx.audio.playPhoneme(target.phonemeId, target.tts, { interrupt: false });
+              ctx.awardGrowth("hunt", target.letter);
+              schedule(renderRound, 1750);
+              return;
+            }
           }
 
           ctx.audio.playSfx("water");
@@ -252,7 +312,7 @@ export function startSoundHunt(container, ctx) {
             roundHadMiss = true;
             const { progress: nextProg } = ctx.recordSoundAttempt(target.id, drillForm, false);
             currentProgress = nextProg;
-            streakWrap.innerHTML = renderStreakIndicator(target, drillForm, currentProgress);
+            streakWrap.innerHTML = renderStreakIndicator(drillForm, currentProgress);
           }
 
           setTimeout(() => {

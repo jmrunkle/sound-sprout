@@ -11,6 +11,11 @@ function createDefaultState() {
     activeStage: 0, // 0: seed, 1: sprout, 2: bud, 3: bloom -> stored in bloomedFlowers
     bloomedFlowers: [],
     letterMastery: {},
+    progression: {
+      inProgressIds: [],
+      targetSize: Mastery.INITIAL_WORKING_SET,
+      recentHuntResults: []
+    },
     stats: {
       huntCorrect: 0,
       blendCorrect: 0,
@@ -18,7 +23,6 @@ function createDefaultState() {
       soundCounts: {}
     },
     settings: {
-      enabledGroups: ["group1", "group2", "group3"],
       huntChoices: 3,
       muted: false,
       sfx: true
@@ -38,12 +42,24 @@ function loadState() {
         letterMastery[id] = Mastery.normalizeLetterProgress(entry);
       }
     }
+    const recentHuntResults = Array.isArray(parsed.progression?.recentHuntResults)
+      ? parsed.progression.recentHuntResults.map(Boolean).slice(-Mastery.RECENT_WINDOW)
+      : [];
+    const inProgressIds = Array.isArray(parsed.progression?.inProgressIds)
+      ? parsed.progression.inProgressIds.filter((id) => typeof id === "string")
+      : [];
+    const targetSize = Mastery.computeTargetWorkingSize(recentHuntResults);
     return {
       activeStage: Number.isInteger(parsed.activeStage)
         ? Math.max(0, Math.min(2, parsed.activeStage))
         : def.activeStage,
       bloomedFlowers: Array.isArray(parsed.bloomedFlowers) ? parsed.bloomedFlowers : [],
       letterMastery,
+      progression: {
+        inProgressIds,
+        targetSize,
+        recentHuntResults
+      },
       stats: {
         huntCorrect: Number(parsed.stats?.huntCorrect) || 0,
         blendCorrect: Number(parsed.stats?.blendCorrect) || 0,
@@ -54,10 +70,6 @@ function loadState() {
             : {}
       },
       settings: {
-        enabledGroups:
-          Array.isArray(parsed.settings?.enabledGroups) && parsed.settings.enabledGroups.length
-            ? parsed.settings.enabledGroups
-            : def.settings.enabledGroups,
         huntChoices: parsed.settings?.huntChoices === 2 ? 2 : 3,
         muted: Boolean(parsed.settings?.muted),
         sfx: parsed.settings?.sfx !== false
@@ -245,19 +257,45 @@ function syncAudioSettings() {
   AudioEngine.setSfxEnabled(state.settings.sfx);
 }
 
+function syncProgression() {
+  if (!data.sounds.length) return;
+  state.progression.targetSize = Mastery.computeTargetWorkingSize(
+    state.progression.recentHuntResults
+  );
+  state.progression.inProgressIds = Mastery.syncInProgressSet(
+    data.sounds,
+    state.letterMastery,
+    state.progression.inProgressIds,
+    state.progression.targetSize
+  );
+}
+
+function getIntroducedLetterSet() {
+  const introduced = new Set(state.progression.inProgressIds);
+  for (const s of data.sounds) {
+    if (s.group === "group1") introduced.add(s.id); // Keep starter CVC words unlocked day 1
+    if (Mastery.getLetterProgress(state.letterMastery, s.id).mastered) {
+      introduced.add(s.id);
+    }
+  }
+  return introduced;
+}
+
 function getActiveSounds() {
-  const enabled = new Set(state.settings.enabledGroups);
-  return data.sounds.filter((s) => enabled.has(s.group));
+  const activeSet = new Set(state.progression.inProgressIds);
+  return data.sounds.filter((s) => activeSet.has(s.id));
 }
 
 function getActiveOralWords() {
-  const enabled = new Set(state.settings.enabledGroups);
-  return data.words.filter((w) => w.oralBlend && w.svg && w.groups.every((g) => enabled.has(g)));
+  const introduced = getIntroducedLetterSet();
+  return data.words.filter(
+    (w) => w.oralBlend && w.svg && w.letters.every((ltr) => introduced.has(ltr))
+  );
 }
 
 function getActiveSliderWords() {
-  const enabled = new Set(state.settings.enabledGroups);
-  return data.words.filter((w) => w.slider && w.groups.every((g) => enabled.has(g)));
+  const introduced = getIntroducedLetterSet();
+  return data.words.filter((w) => w.slider && w.letters.every((ltr) => introduced.has(ltr)));
 }
 
 function getMasteredCount() {
@@ -268,6 +306,11 @@ function recordSoundAttempt(soundId, form, passed) {
   const prev = Mastery.getLetterProgress(state.letterMastery, soundId);
   const result = Mastery.recordAttempt(prev, form, passed);
   state.letterMastery[soundId] = result.progress;
+  state.progression.recentHuntResults = [
+    ...state.progression.recentHuntResults,
+    Boolean(passed)
+  ].slice(-Mastery.RECENT_WINDOW);
+  syncProgression();
   saveState();
   return result;
 }
@@ -423,8 +466,23 @@ function awardGrowth(modeKey, itemKey, opts = {}) {
   }
 }
 
+function renderPotSvg(label = "", isUnlocked = false) {
+  const rimFill = isUnlocked ? "#D8835E" : "#C9A793";
+  const bodyFill = isUnlocked ? "#C56F4B" : "#B7927C";
+  const soilFill = isUnlocked ? "#5C4033" : "#7D5A4A";
+  const textHtml = label
+    ? `<text x="40" y="30" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="16" font-weight="700" fill="#FFFDF6">${label}</text>`
+    : "";
+  return `<svg viewBox="0 0 80 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <ellipse cx="40" cy="8" rx="30" ry="5" fill="${soilFill}" />
+    <path d="M13 13 L67 13 L60 35 Q59 38 55 38 L25 38 Q21 38 20 35 Z" fill="${bodyFill}" stroke="#5C4033" stroke-width="2.4" stroke-linejoin="round" />
+    <rect x="8" y="6" width="64" height="9" rx="4.5" fill="${rimFill}" stroke="#5C4033" stroke-width="2.4" />
+    <path d="M15 9.5 H65" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round" opacity="0.28" />
+    ${textHtml}
+  </svg>`;
+}
+
 function renderHub() {
-  const activeSounds = getActiveSounds();
   const masteredSounds = data.sounds
     .filter((s) => Mastery.getLetterProgress(state.letterMastery, s.id).mastered)
     .sort((a, b) => {
@@ -432,31 +490,39 @@ function renderHub() {
       const tb = state.letterMastery[b.id]?.unlockedAt || 0;
       return ta - tb;
     });
-  const focusSounds = Mastery.getFocusSounds(activeSounds, state.letterMastery, 5);
+  const inProgressSounds = state.progression.inProgressIds
+    .map((id) => data.sounds.find((s) => s.id === id))
+    .filter((s) => s && !Mastery.getLetterProgress(state.letterMastery, s.id).mastered);
   const activeColor = FLOWER_COLORS[state.bloomedFlowers.length % FLOWER_COLORS.length];
   const masteredTotal = masteredSounds.length;
 
-  const gardenItemsHtml = masteredSounds.length || focusSounds.length
+  const gardenItemsHtml = masteredSounds.length || inProgressSounds.length
     ? [
         ...masteredSounds.map(
           (s) => `
           <button
             type="button"
-            class="garden-slot flower-sway garden-flower-btn"
+            class="garden-pot-slot garden-flower-btn flower-sway"
             data-sound-id="${s.id}"
             aria-label="${s.upper} ${s.lower} ${getFlowerMeta(s.id).name}"
           >
-            ${renderFlowerSvg(s.id)}
-            <span class="garden-flower-letter">${s.lower}</span>
+            <span class="pot-plant">${renderFlowerSvg(s.id)}</span>
+            <span class="pot-base">${renderPotSvg(s.lower, true)}</span>
           </button>`
         ),
-        ...focusSounds.slice(0, Math.max(1, 5 - Math.min(3, masteredSounds.length))).map((s) => {
+        ...inProgressSounds.map((s) => {
           const p = Mastery.getLetterProgress(state.letterMastery, s.id);
           const stageNum = p.phase === "split" ? 2 : p.pairedStreak > 0 ? 1 : 0;
-          return `<div class="garden-slot active-sprout" aria-hidden="true">${renderPlantSvg(stageNum, getFlowerMeta(s.id).color)}</div>`;
+          return `<div class="garden-pot-slot is-growing" aria-hidden="true">
+            <span class="pot-plant">${renderPlantSvg(stageNum, getFlowerMeta(s.id).color)}</span>
+            <span class="pot-base">${renderPotSvg("", false)}</span>
+          </div>`;
         })
       ].join("")
-    : `<div class="garden-slot active-sprout">${renderPlantSvg(state.activeStage, activeColor)}</div>`;
+    : `<div class="garden-pot-slot is-growing">
+        <span class="pot-plant">${renderPlantSvg(state.activeStage, activeColor)}</span>
+        <span class="pot-base">${renderPotSvg("", false)}</span>
+      </div>`;
 
   stage.innerHTML = `
     <div class="hub-view">
@@ -473,11 +539,13 @@ function renderHub() {
       </div>
 
       <div class="garden-bed" aria-label="Garden">
-        <div class="garden-count-pill" aria-label="${masteredTotal} of ${data.sounds.length} flowers unlocked">
-          <span>🌸</span>
-          <span>${masteredTotal}/${data.sounds.length}</span>
+        <div class="garden-header">
+          <div class="garden-count-pill" aria-label="${masteredTotal} of ${data.sounds.length} flowers unlocked">
+            <span>🌸</span>
+            <span>${masteredTotal}/${data.sounds.length}</span>
+          </div>
         </div>
-        <div class="garden-row">
+        <div class="garden-pots">
           ${gardenItemsHtml}
         </div>
         <div class="garden-soil"></div>
@@ -515,6 +583,7 @@ function createModeContext() {
     getActiveSounds,
     getActiveOralWords,
     getActiveSliderWords,
+    getInProgressIds: () => state.progression.inProgressIds.slice(),
     getLetterMastery: () => state.letterMastery,
     recordSoundAttempt,
     celebrateLetterSplit,
@@ -549,31 +618,44 @@ function navigate(view) {
 }
 
 /* Parent Corner Modal */
+function renderRecentDots(recentAttempts) {
+  if (!recentAttempts || !recentAttempts.length) return "";
+  return `<div class="recent-dots" aria-hidden="true">${recentAttempts
+    .slice(-5)
+    .map((ok) => `<span class="recent-dot ${ok ? "ok" : "miss"}"></span>`)
+    .join("")}</div>`;
+}
+
 function renderParentModal() {
   const statsEl = document.getElementById("parentStats");
   const stripEl = document.getElementById("parentGardenStrip");
-  const groupsEl = document.getElementById("parentGroupToggles");
-  const activeCountEl = document.getElementById("parentActiveCount");
+  const inProgressEl = document.getElementById("parentInProgress");
+  const paceEl = document.getElementById("parentPaceSummary");
   const muteBtn = document.getElementById("btnToggleMute");
   const sfxBtn = document.getElementById("btnToggleSfx");
 
   const masteredCount = getMasteredCount();
+  const inProgressSet = new Set(state.progression.inProgressIds);
+  const recentWindow = state.progression.recentHuntResults.slice(-Mastery.RECENT_WINDOW);
+  const recentPasses = recentWindow.filter(Boolean).length;
+  const recentText = recentWindow.length ? `${recentPasses}/${recentWindow.length}` : "—";
+
   statsEl.innerHTML = `
     <div class="stat-box">
       <div class="stat-num">${masteredCount}/${data.sounds.length}</div>
       <div class="stat-label">Flowers</div>
     </div>
     <div class="stat-box">
-      <div class="stat-num">${state.stats.huntCorrect}</div>
-      <div class="stat-label">Sound Hunt</div>
+      <div class="stat-num">${state.progression.inProgressIds.length}</div>
+      <div class="stat-label">In Progress</div>
     </div>
     <div class="stat-box">
-      <div class="stat-num">${state.stats.blendCorrect}</div>
-      <div class="stat-label">Oral Blend</div>
+      <div class="stat-num">${recentText}</div>
+      <div class="stat-label">Last 10</div>
     </div>
     <div class="stat-box">
-      <div class="stat-num">${state.stats.sliderCorrect}</div>
-      <div class="stat-label">Word Slider</div>
+      <div class="stat-num">${state.stats.blendCorrect + state.stats.sliderCorrect}</div>
+      <div class="stat-label">Words</div>
     </div>
   `;
 
@@ -581,75 +663,77 @@ function renderParentModal() {
   stripEl.innerHTML = data.sounds
     .map((s) => {
       const p = Mastery.getLetterProgress(state.letterMastery, s.id);
+      const isInProgress = inProgressSet.has(s.id);
+      const activeCls = isInProgress ? " is-active" : "";
       const flower = getFlowerMeta(s.id);
+      const recentMeta =
+        p.attempts > 0
+          ? `<div class="mastery-cell-attempts">${p.passes}/${p.attempts} ok</div>${renderRecentDots(p.recentAttempts)}`
+          : `<div class="mastery-cell-meta muted">Not attempted</div>`;
+
       if (p.mastered) {
-        return `<div class="mastery-cell is-mastered" title="${flower.name}">
+        return `<div class="mastery-cell is-mastered${p.needsRelearning ? " is-relearning" : ""}${activeCls}" title="${flower.name}">
           <div class="mastery-cell-flower">${renderFlowerSvg(s.id)}</div>
           <div class="mastery-cell-label">${s.upper} ${s.lower}</div>
-          <div class="mastery-cell-meta">${flower.name}</div>
+          <div class="mastery-cell-meta">${p.needsRelearning ? `Review ${p.relearnStreak}/${Mastery.RELEARN_TARGET}` : flower.name}</div>
+          ${recentMeta}
         </div>`;
       }
       if (p.phase === "split") {
-        return `<div class="mastery-cell is-split">
+        return `<div class="mastery-cell is-split${activeCls}">
           <div class="mastery-cell-label">${s.upper} ${s.lower}</div>
           <div class="mastery-cell-split-badges">
             <span class="mini-badge ${p.upperMastered ? "done" : "upper"}">${s.upper} ${p.upperStreak}/${Mastery.SPLIT_TARGET}</span>
             <span class="mini-badge lower">${s.lower} ${p.lowerStreak}/${Mastery.SPLIT_TARGET}</span>
           </div>
+          ${recentMeta}
         </div>`;
       }
-      return `<div class="mastery-cell is-paired">
+      return `<div class="mastery-cell is-paired${activeCls}">
         <div class="mastery-cell-label">${s.upper} ${s.lower}</div>
-        <div class="mastery-cell-meta">${p.pairedStreak}/${Mastery.PAIRED_TARGET}</div>
+        <div class="mastery-cell-meta">${p.attempts > 0 ? `Paired ${p.pairedStreak}/${Mastery.PAIRED_TARGET}` : isInProgress ? "New · In Progress" : "Waiting"}</div>
+        ${recentMeta}
       </div>`;
     })
     .join("");
 
-  const enabled = new Set(state.settings.enabledGroups);
-  groupsEl.innerHTML = data.groups
-    .map((group) => {
-      const checked = enabled.has(group.id) ? "checked" : "";
-      return `
-        <label class="group-row">
-          <input type="checkbox" data-group-id="${group.id}" ${checked} />
-          <div class="group-row-meta">
-            <span class="group-row-title">${group.label}</span>
-            <span class="group-row-letters">${group.letters.join("  ")}</span>
-          </div>
-        </label>
-      `;
-    })
-    .join("");
+  // In Progress Set chips
+  const inProgressSounds = state.progression.inProgressIds
+    .map((id) => data.sounds.find((s) => s.id === id))
+    .filter(Boolean);
 
-  groupsEl.querySelectorAll('input[type="checkbox"]').forEach((checkbox) => {
-    checkbox.addEventListener("change", () => {
-      const groupId = checkbox.dataset.groupId;
-      const next = new Set(state.settings.enabledGroups);
-      if (checkbox.checked) {
-        next.add(groupId);
-      } else {
-        if (next.size <= 1) {
-          checkbox.checked = true;
-          return;
+  if (inProgressSounds.length) {
+    inProgressEl.innerHTML = inProgressSounds
+      .map((s) => {
+        const p = Mastery.getLetterProgress(state.letterMastery, s.id);
+        let status = `Paired ${p.pairedStreak}/${Mastery.PAIRED_TARGET}`;
+        let chipCls = "in-progress-chip";
+        if (p.needsRelearning) {
+          status = `Re-learn ${p.relearnStreak}/${Mastery.RELEARN_TARGET}`;
+          chipCls += " relearning";
+        } else if (p.phase === "split") {
+          status = `${s.upper} ${p.upperStreak}/${Mastery.SPLIT_TARGET} · ${s.lower} ${p.lowerStreak}/${Mastery.SPLIT_TARGET}`;
+          chipCls += " split";
         }
-        next.delete(groupId);
-      }
-      state.settings.enabledGroups = Array.from(next);
-      saveState();
-      updateActiveCounts();
-      if (currentView !== "hub") {
-        navigate(currentView);
-      }
-    });
-  });
-
-  function updateActiveCounts() {
-    const sCount = getActiveSounds().length;
-    const oCount = getActiveOralWords().length;
-    const wCount = getActiveSliderWords().length;
-    activeCountEl.textContent = `Active now: ${sCount} sounds · ${oCount} picture words · ${wCount} slider words`;
+        const attemptsText = p.attempts > 0 ? `${p.passes}/${p.attempts}` : "New";
+        return `
+          <div class="${chipCls}">
+            <span class="ipc-letter">${s.upper} ${s.lower}</span>
+            <span class="ipc-meta">${status} · ${attemptsText}</span>
+          </div>
+        `;
+      })
+      .join("");
+  } else {
+    inProgressEl.innerHTML = `<span class="panel-hint" style="margin:0;">All 26 sounds mastered! Reviewing mastered letters.</span>`;
   }
-  updateActiveCounts();
+
+  const pct = recentWindow.length ? Math.round((recentPasses / recentWindow.length) * 100) : null;
+  if (recentWindow.length < Mastery.RECENT_WINDOW) {
+    paceEl.textContent = `Target set size: ${state.progression.targetSize} sounds (auto-adjusts 2–4 after 10 tries · ${recentWindow.length}/10 so far). Mix: ~80% in-progress / ~20% review.`;
+  } else {
+    paceEl.textContent = `Last 10 pass rate: ${pct}% → target set size ${state.progression.targetSize} (≥60% = 4, 40–59% = 3, <40% = 2). Mix: ~80% in-progress / ~20% review.`;
+  }
 
   document.querySelectorAll("#parentChoiceToggle .seg-btn").forEach((btn) => {
     const count = Number(btn.dataset.choices);
@@ -740,6 +824,7 @@ function wireParentControls() {
     const preservedSettings = state.settings;
     state = createDefaultState();
     state.settings = preservedSettings;
+    syncProgression();
     saveState();
     resetArmed = false;
     clearTimeout(resetArmedTimer);
@@ -748,6 +833,7 @@ function wireParentControls() {
     renderParentModal();
     updateTopBar();
     if (currentView === "hub") renderHub();
+    if (currentView !== "hub") navigate(currentView);
   });
 }
 
@@ -762,6 +848,8 @@ async function init() {
     const res = await fetch("./data/sounds.json");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     data = await res.json();
+    syncProgression();
+    saveState();
   } catch (err) {
     console.error("Failed to load data/sounds.json:", err);
   }
