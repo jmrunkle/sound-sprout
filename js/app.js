@@ -1,0 +1,623 @@
+import { AudioEngine } from "./audio.js";
+import { startSoundHunt, startOralBlend, startWordSlider } from "./modes.js";
+
+const STORAGE_KEY = "sound_sprout_progress_v1";
+const FLOWER_COLORS = ["#F4C430", "#E57373", "#5DA9E9", "#BA68C8", "#FF8A65"];
+
+function createDefaultState() {
+  return {
+    activeStage: 0, // 0: seed, 1: sprout, 2: bud, 3: bloom -> stored in bloomedFlowers
+    bloomedFlowers: [],
+    stats: {
+      huntCorrect: 0,
+      blendCorrect: 0,
+      sliderCorrect: 0,
+      soundCounts: {}
+    },
+    settings: {
+      enabledGroups: ["group1", "group2", "group3"],
+      huntChoices: 3,
+      muted: false,
+      sfx: true
+    }
+  };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return createDefaultState();
+    const parsed = JSON.parse(raw);
+    const def = createDefaultState();
+    return {
+      activeStage: Number.isInteger(parsed.activeStage)
+        ? Math.max(0, Math.min(2, parsed.activeStage))
+        : def.activeStage,
+      bloomedFlowers: Array.isArray(parsed.bloomedFlowers) ? parsed.bloomedFlowers : [],
+      stats: {
+        huntCorrect: Number(parsed.stats?.huntCorrect) || 0,
+        blendCorrect: Number(parsed.stats?.blendCorrect) || 0,
+        sliderCorrect: Number(parsed.stats?.sliderCorrect) || 0,
+        soundCounts:
+          parsed.stats?.soundCounts && typeof parsed.stats.soundCounts === "object"
+            ? parsed.stats.soundCounts
+            : {}
+      },
+      settings: {
+        enabledGroups:
+          Array.isArray(parsed.settings?.enabledGroups) && parsed.settings.enabledGroups.length
+            ? parsed.settings.enabledGroups
+            : def.settings.enabledGroups,
+        huntChoices: parsed.settings?.huntChoices === 2 ? 2 : 3,
+        muted: Boolean(parsed.settings?.muted),
+        sfx: parsed.settings?.sfx !== false
+      }
+    };
+  } catch {
+    return createDefaultState();
+  }
+}
+
+function saveState() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota errors in restricted browsing modes.
+  }
+}
+
+/* Shared Inline SVG Builders */
+function renderPlantSvg(stage = 0, petalColor = "#F4C430") {
+  if (stage <= 0) {
+    // Stage 0: Seed nestled in soil
+    return `<svg viewBox="0 0 80 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <ellipse cx="40" cy="84" rx="26" ry="8" fill="#5C4033" opacity="0.22"/>
+      <ellipse cx="40" cy="76" rx="11" ry="14" transform="rotate(-18 40 76)" fill="#8D6E63" stroke="#5C4033" stroke-width="3"/>
+      <path d="M36 69 Q42 74 44 82" stroke="#F4FAF3" stroke-width="2" fill="none" stroke-linecap="round" opacity="0.55"/>
+    </svg>`;
+  }
+  if (stage === 1) {
+    // Stage 1: Tender green sprout
+    return `<svg viewBox="0 0 80 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M40 88 Q40 68 40 56" stroke="#388E3C" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+      <path d="M40 64 C24 64 16 52 18 40 C30 39 40 49 40 64 Z" fill="#4CAF50" stroke="#388E3C" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M40 60 C56 60 64 48 62 36 C50 35 40 45 40 60 Z" fill="#66BB6A" stroke="#388E3C" stroke-width="2.2" stroke-linejoin="round"/>
+    </svg>`;
+  }
+  if (stage === 2) {
+    // Stage 2: Leafy stem with emerging bud
+    return `<svg viewBox="0 0 80 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <path d="M40 88 Q40 60 40 36" stroke="#388E3C" stroke-width="6" stroke-linecap="round" fill="none"/>
+      <path d="M40 68 C22 68 14 55 16 44 C29 43 40 53 40 68 Z" fill="#4CAF50" stroke="#388E3C" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M40 62 C58 62 66 49 64 38 C51 37 40 47 40 62 Z" fill="#66BB6A" stroke="#388E3C" stroke-width="2.2" stroke-linejoin="round"/>
+      <path d="M29 36 C28 20 35 12 40 12 C45 12 52 20 51 36 C48 43 32 43 29 36 Z" fill="${petalColor}" stroke="#5C4033" stroke-width="2.5"/>
+      <path d="M28 37 Q40 44 52 37 Q46 47 40 46 Q34 47 28 37 Z" fill="#4CAF50"/>
+    </svg>`;
+  }
+  // Stage 3: Smiling blooming flower
+  return `<svg viewBox="0 0 80 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M40 88 Q40 62 40 44" stroke="#388E3C" stroke-width="6.5" stroke-linecap="round" fill="none"/>
+    <path d="M40 72 C22 72 15 60 17 50 C29 49 40 58 40 72 Z" fill="#4CAF50" stroke="#388E3C" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M40 66 C58 66 65 54 63 44 C51 43 40 52 40 66 Z" fill="#66BB6A" stroke="#388E3C" stroke-width="2.2" stroke-linejoin="round"/>
+    <g fill="${petalColor}" stroke="#5C4033" stroke-width="2">
+      <circle cx="40" cy="14" r="10.5"/>
+      <circle cx="56" cy="24" r="10.5"/>
+      <circle cx="54" cy="41" r="10.5"/>
+      <circle cx="26" cy="41" r="10.5"/>
+      <circle cx="24" cy="24" r="10.5"/>
+    </g>
+    <circle cx="40" cy="29" r="12.5" fill="#FFF3C4" stroke="#5C4033" stroke-width="2.2"/>
+    <circle cx="35.5" cy="27" r="1.9" fill="#5C4033"/>
+    <circle cx="44.5" cy="27" r="1.9" fill="#5C4033"/>
+    <path d="M35.5 32 Q40 36 44.5 32" stroke="#5C4033" stroke-width="2" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function renderSunSvg() {
+  return `<svg viewBox="0 0 96 96" width="84" height="84" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <g stroke="#F4C430" stroke-width="6.5" stroke-linecap="round">
+      <line x1="48" y1="6" x2="48" y2="17"/>
+      <line x1="48" y1="79" x2="48" y2="90"/>
+      <line x1="6" y1="48" x2="17" y2="48"/>
+      <line x1="79" y1="48" x2="90" y2="48"/>
+      <line x1="18" y1="18" x2="26" y2="26"/>
+      <line x1="70" y1="70" x2="78" y2="78"/>
+      <line x1="78" y1="18" x2="70" y2="26"/>
+      <line x1="26" y1="70" x2="18" y2="78"/>
+    </g>
+    <circle cx="48" cy="48" r="24" fill="#F4C430" stroke="#5C4033" stroke-width="3"/>
+    <circle cx="39" cy="44" r="3.2" fill="#5C4033"/>
+    <circle cx="57" cy="44" r="3.2" fill="#5C4033"/>
+    <circle cx="34" cy="52" r="3.5" fill="#E57373" opacity="0.45"/>
+    <circle cx="62" cy="52" r="3.5" fill="#E57373" opacity="0.45"/>
+    <path d="M38 54 Q48 63 58 54" stroke="#5C4033" stroke-width="3" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function renderHomeSvg() {
+  return `<svg viewBox="0 0 64 64" width="52" height="52" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M10 30 L32 10 L54 30" fill="none" stroke="#4CAF50" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="17" y="29" width="30" height="24" rx="5" fill="#FFF3C4" stroke="#5C4033" stroke-width="3.5"/>
+    <path d="M32 51 Q32 42 32 39" stroke="#388E3C" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M32 42 C25 42 22 36 24 32 C29 32 32 36 32 42 Z" fill="#4CAF50"/>
+    <path d="M32 40 C39 40 42 34 40 30 C35 30 32 34 32 40 Z" fill="#66BB6A"/>
+  </svg>`;
+}
+
+function renderSpeakerSvg() {
+  return `<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M12 24 H23 L37 12 V52 L23 40 H12 Z" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M44 23 Q52 32 44 41" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+    <path d="M51 15 Q63 32 51 49" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function renderWateringCanSvg() {
+  return `<svg viewBox="0 0 110 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M72 34 C94 26 102 52 78 60" fill="none" stroke="#5C4033" stroke-width="7" stroke-linecap="round"/>
+    <path d="M72 34 C92 28 98 50 78 58" fill="none" stroke="#5DA9E9" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M34 52 L14 36 L10 43 L30 62 Z" fill="#5DA9E9" stroke="#5C4033" stroke-width="3" stroke-linejoin="round"/>
+    <ellipse cx="12" cy="40" rx="5" ry="9" transform="rotate(-38 12 40)" fill="#F4C430" stroke="#5C4033" stroke-width="2.5"/>
+    <rect x="32" y="28" width="44" height="40" rx="10" fill="#5DA9E9" stroke="#5C4033" stroke-width="3.5"/>
+    <circle cx="54" cy="48" r="9" fill="#F4C430" opacity="0.9"/>
+  </svg>`;
+}
+
+function renderModeTileSvg(mode) {
+  if (mode === "hunt") {
+    // Big friendly sound wave + lowercase letter "m"
+    return `<svg viewBox="0 0 180 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <rect x="18" y="22" width="84" height="96" rx="22" fill="#FFFFFF" stroke="#5DA9E9" stroke-width="6"/>
+      <text x="60" y="92" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="72" font-weight="700" fill="#5C4033">m</text>
+      <circle cx="132" cy="68" r="32" fill="#5DA9E9" stroke="#FFFFFF" stroke-width="5"/>
+      <path d="M118 62 H125 L134 53 V83 L125 74 H118 Z" fill="#FFFFFF"/>
+      <path d="M140 61 Q146 68 140 75" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+    </svg>`;
+  }
+  if (mode === "blend") {
+    // 3 sound dots flowing into a cute picture card (cat)
+    return `<svg viewBox="0 0 180 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <circle cx="28" cy="70" r="11" fill="#F4C430" stroke="#5C4033" stroke-width="3"/>
+      <circle cx="54" cy="70" r="11" fill="#4CAF50" stroke="#5C4033" stroke-width="3"/>
+      <circle cx="80" cy="70" r="11" fill="#5DA9E9" stroke="#5C4033" stroke-width="3"/>
+      <path d="M95 70 L107 70" stroke="#5C4033" stroke-width="4" stroke-linecap="round"/>
+      <rect x="108" y="22" width="60" height="96" rx="20" fill="#FFFFFF" stroke="#F4C430" stroke-width="6"/>
+      <polygon points="122,60 119,40 135,51" fill="#F4C430" stroke="#5C4033" stroke-width="2.5" stroke-linejoin="round"/>
+      <polygon points="154,60 157,40 141,51" fill="#F4C430" stroke="#5C4033" stroke-width="2.5" stroke-linejoin="round"/>
+      <circle cx="138" cy="72" r="20" fill="#F4C430" stroke="#5C4033" stroke-width="2.5"/>
+      <circle cx="131" cy="69" r="2.8" fill="#5C4033"/>
+      <circle cx="145" cy="69" r="2.8" fill="#5C4033"/>
+      <polygon points="134,75 142,75 138,79" fill="#E57373"/>
+    </svg>`;
+  }
+  // Word Slider: 3 stepping stone bubbles + ladybug gliding underneath
+  return `<svg viewBox="0 0 180 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <line x1="34" y1="48" x2="146" y2="48" stroke="#C8E6C9" stroke-width="10" stroke-linecap="round"/>
+    <circle cx="38" cy="48" r="22" fill="#FFF3C4" stroke="#4CAF50" stroke-width="5"/>
+    <circle cx="90" cy="48" r="22" fill="#FFFFFF" stroke="#C8E6C9" stroke-width="5"/>
+    <circle cx="142" cy="48" r="22" fill="#FFFFFF" stroke="#C8E6C9" stroke-width="5"/>
+    <text x="38" y="59" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="30" font-weight="700" fill="#5C4033">s</text>
+    <text x="90" y="59" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="30" font-weight="700" fill="#5C4033">a</text>
+    <text x="142" y="59" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="30" font-weight="700" fill="#5C4033">t</text>
+    <rect x="24" y="96" width="132" height="14" rx="7" fill="#E5F0E3" stroke="#C8E6C9" stroke-width="3"/>
+    <path d="M98 92 L112 103 L98 114" fill="none" stroke="#5C4033" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
+    <circle cx="52" cy="103" r="23" fill="#FFFFFF" stroke="#E57373" stroke-width="4"/>
+    <path d="M40 97 L34 93 M39 105 L32 105 M40 112 L34 116 M64 97 L70 93 M65 105 L72 105 M64 112 L70 116" stroke="#5C4033" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="M48 92 Q44 85 39 88 M56 92 Q60 85 65 88" stroke="#5C4033" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <ellipse cx="52" cy="104" rx="11.5" ry="12.5" fill="#E57373" stroke="#5C4033" stroke-width="2.2"/>
+    <path d="M42.5 98 Q52 91 61.5 98 A11.5 12.5 0 0 0 42.5 98 Z" fill="#5C4033"/>
+    <circle cx="49" cy="95" r="1.4" fill="#F4FAF3"/>
+    <circle cx="55" cy="95" r="1.4" fill="#F4FAF3"/>
+    <line x1="52" y1="97" x2="52" y2="116" stroke="#5C4033" stroke-width="2"/>
+    <circle cx="47" cy="104" r="2.2" fill="#5C4033"/>
+    <circle cx="57" cy="104" r="2.2" fill="#5C4033"/>
+    <circle cx="48" cy="111" r="1.9" fill="#5C4033"/>
+    <circle cx="56" cy="111" r="1.9" fill="#5C4033"/>
+  </svg>`;
+}
+
+/* App State */
+let data = { groups: [], sounds: [], words: [] };
+let state = loadState();
+let currentView = "hub";
+let activeCleanup = null;
+let resetArmedTimer = null;
+let resetArmed = false;
+
+const topLeft = document.getElementById("topLeft");
+const topCenter = document.getElementById("topCenter");
+const stage = document.getElementById("stage");
+const celebrationLayer = document.getElementById("celebrationLayer");
+const parentModal = document.getElementById("parentModal");
+
+function syncAudioSettings() {
+  AudioEngine.setMuted(state.settings.muted);
+  AudioEngine.setSfxEnabled(state.settings.sfx);
+}
+
+function getActiveSounds() {
+  const enabled = new Set(state.settings.enabledGroups);
+  return data.sounds.filter((s) => enabled.has(s.group));
+}
+
+function getActiveOralWords() {
+  const enabled = new Set(state.settings.enabledGroups);
+  return data.words.filter((w) => w.oralBlend && w.svg && w.groups.every((g) => enabled.has(g)));
+}
+
+function getActiveSliderWords() {
+  const enabled = new Set(state.settings.enabledGroups);
+  return data.words.filter((w) => w.slider && w.groups.every((g) => enabled.has(g)));
+}
+
+function showBloomToast(color) {
+  const toast = document.createElement("div");
+  toast.className = "bloom-toast";
+  toast.innerHTML = renderPlantSvg(3, color);
+  celebrationLayer.appendChild(toast);
+  setTimeout(() => {
+    toast.remove();
+  }, 1650);
+}
+
+function updateTopBar(popPlant = false, flashBloom = false) {
+  if (currentView === "hub") {
+    topLeft.innerHTML = `
+      <button type="button" class="sun-btn" id="btnSun" aria-label="Sun">
+        ${renderSunSvg()}
+      </button>
+    `;
+    const btnSun = document.getElementById("btnSun");
+    btnSun.addEventListener("click", () => {
+      AudioEngine.playSfx("sun");
+      btnSun.classList.remove("twinkle");
+      void btnSun.offsetWidth;
+      btnSun.classList.add("twinkle");
+    });
+
+    topCenter.innerHTML = "";
+    return;
+  }
+
+  topLeft.innerHTML = `
+    <button type="button" class="home-btn" id="btnHome" aria-label="Garden Hub">
+      ${renderHomeSvg()}
+    </button>
+  `;
+  document.getElementById("btnHome").addEventListener("click", () => {
+    AudioEngine.playSfx("step");
+    navigate("hub");
+  });
+
+  const displayStage = flashBloom ? 3 : state.activeStage;
+  const nextColor = FLOWER_COLORS[state.bloomedFlowers.length % FLOWER_COLORS.length];
+  topCenter.innerHTML = `
+    <div class="mini-progress-pill">
+      <div class="mini-stage-plant ${popPlant ? "grow-pop" : ""}" id="miniStagePlant">
+        ${renderPlantSvg(displayStage, nextColor)}
+      </div>
+      <div class="stage-dots" aria-hidden="true">
+        ${[0, 1, 2]
+          .map((i) => {
+            const cls = flashBloom
+              ? "stage-dot filled bloom"
+              : i < state.activeStage
+                ? "stage-dot filled"
+                : "stage-dot";
+            return `<span class="${cls}"></span>`;
+          })
+          .join("")}
+      </div>
+      <div class="bloom-counter-badge" aria-label="Flowers bloomed">
+        <span>🌼</span>
+        <span>${state.bloomedFlowers.length}</span>
+      </div>
+    </div>
+  `;
+}
+
+function awardGrowth(modeKey, itemKey) {
+  if (modeKey === "hunt") state.stats.huntCorrect += 1;
+  if (modeKey === "blend") state.stats.blendCorrect += 1;
+  if (modeKey === "slider") state.stats.sliderCorrect += 1;
+  if (itemKey) {
+    state.stats.soundCounts[itemKey] = (state.stats.soundCounts[itemKey] || 0) + 1;
+  }
+
+  const nextStage = state.activeStage + 1;
+  if (nextStage >= 3) {
+    const color = FLOWER_COLORS[state.bloomedFlowers.length % FLOWER_COLORS.length];
+    state.bloomedFlowers.push({ color, ts: Date.now() });
+    state.activeStage = 0;
+    saveState();
+    updateTopBar(true, true);
+    showBloomToast(color);
+    setTimeout(() => {
+      if (currentView !== "hub") updateTopBar(false, false);
+    }, 1500);
+  } else {
+    state.activeStage = nextStage;
+    saveState();
+    updateTopBar(true, false);
+  }
+}
+
+function renderHub() {
+  const activeColor = FLOWER_COLORS[state.bloomedFlowers.length % FLOWER_COLORS.length];
+  const visibleFlowers = state.bloomedFlowers.slice(-12);
+
+  stage.innerHTML = `
+    <div class="hub-view">
+      <div class="mode-tiles">
+        <button type="button" class="mode-tile tile-hunt" data-mode="hunt" aria-label="Sound Hunt">
+          ${renderModeTileSvg("hunt")}
+        </button>
+        <button type="button" class="mode-tile tile-blend" data-mode="blend" aria-label="Oral Blend">
+          ${renderModeTileSvg("blend")}
+        </button>
+        <button type="button" class="mode-tile tile-slider" data-mode="slider" aria-label="Word Slider">
+          ${renderModeTileSvg("slider")}
+        </button>
+      </div>
+
+      <div class="garden-bed" aria-label="Garden">
+        <div class="garden-row">
+          ${visibleFlowers
+            .map(
+              (f) => `<div class="garden-slot flower-sway">${renderPlantSvg(3, f.color)}</div>`
+            )
+            .join("")}
+          <div class="garden-slot active-sprout">${renderPlantSvg(state.activeStage, activeColor)}</div>
+        </div>
+        <div class="garden-soil"></div>
+      </div>
+    </div>
+  `;
+
+  stage.querySelectorAll(".mode-tile").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      AudioEngine.unlock();
+      AudioEngine.playSfx("step");
+      navigate(btn.dataset.mode);
+    });
+  });
+}
+
+function createModeContext() {
+  return {
+    audio: AudioEngine,
+    allSounds: data.sounds,
+    allWords: data.words,
+    getActiveSounds,
+    getActiveOralWords,
+    getActiveSliderWords,
+    getHuntChoices: () => state.settings.huntChoices,
+    awardGrowth,
+    svgs: {
+      speaker: renderSpeakerSvg,
+      wateringCan: renderWateringCanSvg
+    }
+  };
+}
+
+function navigate(view) {
+  if (typeof activeCleanup === "function") {
+    activeCleanup();
+    activeCleanup = null;
+  }
+  currentView = view;
+  updateTopBar();
+
+  if (view === "hub") {
+    renderHub();
+  } else if (view === "hunt") {
+    activeCleanup = startSoundHunt(stage, createModeContext());
+  } else if (view === "blend") {
+    activeCleanup = startOralBlend(stage, createModeContext());
+  } else if (view === "slider") {
+    activeCleanup = startWordSlider(stage, createModeContext());
+  }
+}
+
+/* Parent Corner Modal */
+function renderParentModal() {
+  const statsEl = document.getElementById("parentStats");
+  const stripEl = document.getElementById("parentGardenStrip");
+  const groupsEl = document.getElementById("parentGroupToggles");
+  const activeCountEl = document.getElementById("parentActiveCount");
+  const muteBtn = document.getElementById("btnToggleMute");
+  const sfxBtn = document.getElementById("btnToggleSfx");
+
+  statsEl.innerHTML = `
+    <div class="stat-box">
+      <div class="stat-num">${state.bloomedFlowers.length}</div>
+      <div class="stat-label">Flowers</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-num">${state.stats.huntCorrect}</div>
+      <div class="stat-label">Sound Hunt</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-num">${state.stats.blendCorrect}</div>
+      <div class="stat-label">Oral Blend</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-num">${state.stats.sliderCorrect}</div>
+      <div class="stat-label">Word Slider</div>
+    </div>
+  `;
+
+  if (state.bloomedFlowers.length) {
+    stripEl.innerHTML = state.bloomedFlowers
+      .slice(-18)
+      .map((f) => renderPlantSvg(3, f.color))
+      .join("");
+  } else {
+    stripEl.innerHTML = `<span class="panel-hint" style="margin:0;">Every 3 right answers blooms a flower here.</span>`;
+  }
+
+  const enabled = new Set(state.settings.enabledGroups);
+  groupsEl.innerHTML = data.groups
+    .map((group) => {
+      const checked = enabled.has(group.id) ? "checked" : "";
+      return `
+        <label class="group-row">
+          <input type="checkbox" data-group-id="${group.id}" ${checked} />
+          <div class="group-row-meta">
+            <span class="group-row-title">${group.label}</span>
+            <span class="group-row-letters">${group.letters.join("  ")}</span>
+          </div>
+        </label>
+      `;
+    })
+    .join("");
+
+  groupsEl.querySelectorAll('input[type="checkbox"]').forEach((checkbox) => {
+    checkbox.addEventListener("change", () => {
+      const groupId = checkbox.dataset.groupId;
+      const next = new Set(state.settings.enabledGroups);
+      if (checkbox.checked) {
+        next.add(groupId);
+      } else {
+        if (next.size <= 1) {
+          checkbox.checked = true;
+          return;
+        }
+        next.delete(groupId);
+      }
+      state.settings.enabledGroups = Array.from(next);
+      saveState();
+      updateActiveCounts();
+      if (currentView !== "hub") {
+        navigate(currentView);
+      }
+    });
+  });
+
+  function updateActiveCounts() {
+    const sCount = getActiveSounds().length;
+    const oCount = getActiveOralWords().length;
+    const wCount = getActiveSliderWords().length;
+    activeCountEl.textContent = `Active now: ${sCount} sounds · ${oCount} picture words · ${wCount} slider words`;
+  }
+  updateActiveCounts();
+
+  document.querySelectorAll("#parentChoiceToggle .seg-btn").forEach((btn) => {
+    const count = Number(btn.dataset.choices);
+    btn.classList.toggle("active", state.settings.huntChoices === count);
+    btn.onclick = () => {
+      state.settings.huntChoices = count;
+      saveState();
+      renderParentModal();
+      if (currentView === "hunt") navigate("hunt");
+    };
+  });
+
+  muteBtn.textContent = state.settings.muted ? "Mute All: On" : "Mute All: Off";
+  muteBtn.classList.toggle("muted-on", state.settings.muted);
+  sfxBtn.textContent = state.settings.sfx ? "Garden Chimes: On" : "Garden Chimes: Off";
+  sfxBtn.classList.toggle("active", state.settings.sfx);
+}
+
+function openParentModal() {
+  renderParentModal();
+  document.getElementById("audioStatus").textContent = "";
+  parentModal.classList.remove("hidden");
+}
+
+function closeParentModal() {
+  parentModal.classList.add("hidden");
+  resetArmed = false;
+  clearTimeout(resetArmedTimer);
+  const resetBtn = document.getElementById("btnResetGarden");
+  resetBtn.classList.remove("armed");
+  resetBtn.textContent = "Reset Garden";
+}
+
+function wireParentControls() {
+  document.getElementById("btnParentCorner").addEventListener("click", openParentModal);
+  document.getElementById("btnCloseParent").addEventListener("click", closeParentModal);
+  parentModal.addEventListener("click", (e) => {
+    if (e.target === parentModal) closeParentModal();
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !parentModal.classList.contains("hidden")) {
+      closeParentModal();
+    }
+  });
+
+  document.getElementById("btnToggleMute").addEventListener("click", () => {
+    state.settings.muted = !state.settings.muted;
+    syncAudioSettings();
+    saveState();
+    renderParentModal();
+  });
+
+  document.getElementById("btnToggleSfx").addEventListener("click", () => {
+    state.settings.sfx = !state.settings.sfx;
+    syncAudioSettings();
+    saveState();
+    renderParentModal();
+    if (state.settings.sfx && !state.settings.muted) {
+      AudioEngine.playSfx("sun");
+    }
+  });
+
+  document.getElementById("btnCheckAudio").addEventListener("click", async () => {
+    const statusEl = document.getElementById("audioStatus");
+    statusEl.textContent = "Checking audio...";
+    const result = await AudioEngine.checkAudio();
+    const mp3Text = result.mp3Ok ? "Phoneme MP3s: Ready" : "Phoneme MP3s: Missing (using TTS)";
+    const ttsText = result.ttsOk ? "Speech Fallback: Available" : "Speech Fallback: Unavailable";
+    const muteText = result.muted ? " · Currently Muted" : "";
+    statusEl.textContent = `${mp3Text} · ${ttsText}${muteText}`;
+  });
+
+  const resetBtn = document.getElementById("btnResetGarden");
+  resetBtn.addEventListener("click", () => {
+    if (!resetArmed) {
+      resetArmed = true;
+      resetBtn.classList.add("armed");
+      resetBtn.textContent = "Tap Again to Reset";
+      clearTimeout(resetArmedTimer);
+      resetArmedTimer = setTimeout(() => {
+        resetArmed = false;
+        resetBtn.classList.remove("armed");
+        resetBtn.textContent = "Reset Garden";
+      }, 4000);
+      return;
+    }
+
+    const preservedSettings = state.settings;
+    state = createDefaultState();
+    state.settings = preservedSettings;
+    saveState();
+    resetArmed = false;
+    clearTimeout(resetArmedTimer);
+    resetBtn.classList.remove("armed");
+    resetBtn.textContent = "Reset Garden";
+    renderParentModal();
+    updateTopBar();
+    if (currentView === "hub") renderHub();
+  });
+}
+
+async function init() {
+  syncAudioSettings();
+  wireParentControls();
+
+  // Unlock Web Audio on first user interaction
+  document.addEventListener("pointerdown", () => AudioEngine.unlock(), { once: true, passive: true });
+
+  try {
+    const res = await fetch("./data/sounds.json");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    data = await res.json();
+  } catch (err) {
+    console.error("Failed to load data/sounds.json:", err);
+  }
+
+  navigate("hub");
+}
+
+init();

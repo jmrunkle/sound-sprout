@@ -1,0 +1,645 @@
+function shuffle(list) {
+  const arr = list.slice();
+  for (let i = arr.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+function pickRandom(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function renderSparkleBurst() {
+  const stars = Array.from({ length: 5 }, (_, idx) => {
+    const fill = idx % 2 === 0 ? "#F4C430" : "#5DA9E9";
+    return `<svg class="sparkle-star" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 1 L14.8 9.2 L23 12 L14.8 14.8 L12 23 L9.2 14.8 L1 12 L9.2 9.2 Z" fill="${fill}" stroke="#5C4033" stroke-width="1"/>
+    </svg>`;
+  }).join("");
+  return `<div class="sparkle-burst" aria-hidden="true">${stars}</div>`;
+}
+
+function renderWateringOverlay(wateringCanSvg) {
+  return `
+    <div class="water-splash-fx" aria-hidden="true">${wateringCanSvg}</div>
+    <div class="water-drops-fx" aria-hidden="true">
+      <span class="water-drop"></span>
+      <span class="water-drop"></span>
+      <span class="water-drop"></span>
+    </div>
+  `;
+}
+
+function renderLadybugSvg() {
+  return `<svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <path d="M18 32 L8 26 M16 44 L5 44 M18 56 L8 62 M62 32 L72 26 M64 44 L75 44 M62 56 L72 62" stroke="#5C4033" stroke-width="4" stroke-linecap="round"/>
+    <path d="M33 18 Q26 7 18 12 M47 18 Q54 7 62 12" stroke="#5C4033" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+    <ellipse cx="40" cy="44" rx="24" ry="26" fill="#E57373" stroke="#5C4033" stroke-width="3.5"/>
+    <path d="M19 30 Q40 16 61 30 A24 26 0 0 0 19 30 Z" fill="#5C4033"/>
+    <circle cx="33" cy="24" r="3" fill="#F4FAF3"/>
+    <circle cx="47" cy="24" r="3" fill="#F4FAF3"/>
+    <line x1="40" y1="26" x2="40" y2="70" stroke="#5C4033" stroke-width="3.5"/>
+    <circle cx="30" cy="42" r="4.5" fill="#5C4033"/>
+    <circle cx="50" cy="42" r="4.5" fill="#5C4033"/>
+    <circle cx="31" cy="56" r="4" fill="#5C4033"/>
+    <circle cx="49" cy="56" r="4" fill="#5C4033"/>
+  </svg>`;
+}
+
+function renderBeeSvg() {
+  return `<svg viewBox="0 0 80 80" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <ellipse cx="26" cy="24" rx="14" ry="10" transform="rotate(-24 26 24)" fill="#E3F2FD" stroke="#5DA9E9" stroke-width="3"/>
+    <ellipse cx="54" cy="24" rx="14" ry="10" transform="rotate(24 54 24)" fill="#E3F2FD" stroke="#5DA9E9" stroke-width="3"/>
+    <ellipse cx="40" cy="46" rx="26" ry="20" fill="#F4C430" stroke="#5C4033" stroke-width="3.5"/>
+    <path d="M30 28 Q35 46 30 64 M46 27 Q51 46 46 65" stroke="#5C4033" stroke-width="6.5" fill="none" stroke-linecap="round"/>
+    <circle cx="58" cy="42" r="3.6" fill="#5C4033"/>
+    <path d="M56 50 Q60 54 64 50" stroke="#5C4033" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+    <polygon points="14,46 6,46 14,41" fill="#5C4033"/>
+  </svg>`;
+}
+
+/**
+ * Mode 1: Sound Hunt (Letter -> Sound)
+ */
+export function startSoundHunt(container, ctx) {
+  let disposed = false;
+  let lastTargetId = null;
+  let roundTimer = null;
+  let locked = false;
+
+  const schedule = (fn, ms) => {
+    clearTimeout(roundTimer);
+    roundTimer = setTimeout(() => {
+      if (!disposed) fn();
+    }, ms);
+  };
+
+  function pickRound() {
+    const active = ctx.getActiveSounds();
+    const pool = active.length ? active : ctx.allSounds.filter((s) => s.group === "group1");
+
+    // Deduplicate by phonemeId when choosing cards so c and k never collide
+    const uniquePhonemeIds = new Set(pool.map((s) => s.phonemeId));
+    const desiredCount = Math.min(ctx.getHuntChoices(), uniquePhonemeIds.size);
+
+    const candidates = pool.filter((s) => s.id !== lastTargetId);
+    const target = pickRandom(candidates.length ? candidates : pool);
+    lastTargetId = target.id;
+
+    const chosen = [target];
+    const usedPhonemes = new Set([target.phonemeId]);
+
+    for (const item of shuffle(pool)) {
+      if (chosen.length >= desiredCount) break;
+      if (usedPhonemes.has(item.phonemeId)) continue;
+      chosen.push(item);
+      usedPhonemes.add(item.phonemeId);
+    }
+
+    return { target, cards: shuffle(chosen) };
+  }
+
+  function renderRound() {
+    if (disposed) return;
+    locked = false;
+    const { target, cards } = pickRound();
+
+    container.innerHTML = `
+      <div class="play-view hunt-view">
+        <div class="speaker-wrap">
+          <button type="button" class="speaker-btn" id="huntSpeaker" aria-label="Play sound">
+            ${ctx.svgs.speaker()}
+          </button>
+        </div>
+        <div class="cards-grid count-${cards.length}" id="huntCards">
+          ${cards
+            .map(
+              (card) => `
+              <button
+                type="button"
+                class="choice-card letter-card"
+                data-sound-id="${card.id}"
+                aria-label="${card.letter}"
+              >${card.letter}</button>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+
+    const speakerBtn = container.querySelector("#huntSpeaker");
+    const nudgeSpeaker = () => {
+      speakerBtn.classList.remove("nudge");
+      void speakerBtn.offsetWidth;
+      speakerBtn.classList.add("nudge");
+    };
+
+    const playTarget = () => {
+      ctx.audio.playPhoneme(target.phonemeId, target.tts);
+    };
+
+    speakerBtn.addEventListener("click", () => {
+      if (locked) return;
+      nudgeSpeaker();
+      playTarget();
+    });
+
+    container.querySelectorAll(".letter-card").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (locked) return;
+        const soundId = btn.dataset.soundId;
+        const picked = cards.find((c) => c.id === soundId);
+        if (!picked) return;
+
+        if (picked.id === target.id) {
+          locked = true;
+          btn.classList.add("celebrate");
+          btn.insertAdjacentHTML("beforeend", renderWateringOverlay(ctx.svgs.wateringCan()));
+          ctx.audio.playSfx("water");
+          ctx.audio.playPhoneme(target.phonemeId, target.tts);
+          ctx.awardGrowth("hunt", target.letter);
+          schedule(renderRound, 1650);
+        } else {
+          // Gentle ear-learning feedback: play tapped letter's actual sound and dim briefly
+          ctx.audio.playPhoneme(picked.phonemeId, picked.tts);
+          btn.classList.add("soft-dim");
+          nudgeSpeaker();
+          setTimeout(() => {
+            if (!disposed) btn.classList.remove("soft-dim");
+          }, 900);
+        }
+      });
+    });
+
+    // Speak target sound immediately as round appears
+    playTarget();
+  }
+
+  renderRound();
+
+  return () => {
+    disposed = true;
+    clearTimeout(roundTimer);
+    ctx.audio.stopAll();
+  };
+}
+
+/**
+ * Mode 2: Oral Blend (Sound-Out Pictures)
+ */
+export function startOralBlend(container, ctx) {
+  let disposed = false;
+  let lastTargetId = null;
+  let roundTimer = null;
+  let locked = false;
+
+  const schedule = (fn, ms) => {
+    clearTimeout(roundTimer);
+    roundTimer = setTimeout(() => {
+      if (!disposed) fn();
+    }, ms);
+  };
+
+  function pickRound() {
+    const activeWords = ctx.getActiveOralWords();
+    const allOral = ctx.allWords.filter((w) => w.oralBlend && w.svg);
+    const targetPool = activeWords.length ? activeWords : allOral;
+
+    const candidates = targetPool.filter((w) => w.id !== lastTargetId);
+    const target = pickRandom(candidates.length ? candidates : targetPool);
+    lastTargetId = target.id;
+
+    // Prefer distractors from active groups, then fill from all oral words so there are always 3
+    const distractorPool = shuffle(
+      activeWords.filter((w) => w.id !== target.id)
+    );
+    const fallbackPool = shuffle(
+      allOral.filter((w) => w.id !== target.id && !distractorPool.some((d) => d.id === w.id))
+    );
+    const combined = [...distractorPool, ...fallbackPool];
+    const cards = shuffle([target, ...combined.slice(0, 2)]);
+
+    return { target, cards };
+  }
+
+  function renderRound() {
+    if (disposed) return;
+    locked = false;
+    const { target, cards } = pickRound();
+
+    container.innerHTML = `
+      <div class="play-view blend-view">
+        <div class="speaker-wrap">
+          <button type="button" class="speaker-btn" id="blendSpeaker" aria-label="Play segmented word">
+            ${ctx.svgs.speaker()}
+          </button>
+          <div class="phoneme-dots" id="blendDots" aria-hidden="true">
+            ${target.letters.map((_, i) => `<span class="phoneme-dot" data-dot="${i}"></span>`).join("")}
+          </div>
+        </div>
+        <div class="cards-grid count-3" id="blendCards">
+          ${cards
+            .map(
+              (card) => `
+              <button
+                type="button"
+                class="choice-card picture-card"
+                data-word-id="${card.id}"
+                aria-label="${card.word}"
+              >${card.svg}</button>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+
+    const speakerBtn = container.querySelector("#blendSpeaker");
+    const dots = Array.from(container.querySelectorAll(".phoneme-dot"));
+
+    const highlightDot = (idx) => {
+      dots.forEach((dot, i) => {
+        dot.classList.toggle("active", i === idx);
+      });
+    };
+
+    const playTargetSequence = () => {
+      const items = target.phonemes.map((phonemeId, idx) => ({
+        phonemeId,
+        tts: target.tts[idx]
+      }));
+      ctx.audio.playPhonemeSequence(items, (stepIdx) => {
+        if (!disposed && !locked) highlightDot(stepIdx);
+      });
+    };
+
+    const nudgeSpeaker = () => {
+      speakerBtn.classList.remove("nudge");
+      void speakerBtn.offsetWidth;
+      speakerBtn.classList.add("nudge");
+    };
+
+    speakerBtn.addEventListener("click", () => {
+      if (locked) return;
+      nudgeSpeaker();
+      playTargetSequence();
+    });
+
+    container.querySelectorAll(".picture-card").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (locked) return;
+        const wordId = btn.dataset.wordId;
+        const picked = cards.find((c) => c.id === wordId);
+        if (!picked) return;
+
+        if (picked.id === target.id) {
+          locked = true;
+          dots.forEach((d) => d.classList.add("active"));
+          btn.classList.add("celebrate");
+          btn.insertAdjacentHTML("beforeend", renderSparkleBurst());
+          ctx.audio.playSfx("bloom");
+          ctx.audio.playWord(target.word);
+          ctx.awardGrowth("blend", target.word);
+          schedule(renderRound, 1850);
+        } else {
+          ctx.audio.playWord(picked.word);
+          btn.classList.add("soft-dim");
+          nudgeSpeaker();
+          setTimeout(() => {
+            if (!disposed) btn.classList.remove("soft-dim");
+          }, 900);
+        }
+      });
+    });
+
+    playTargetSequence();
+  }
+
+  renderRound();
+
+  return () => {
+    disposed = true;
+    clearTimeout(roundTimer);
+    ctx.audio.stopAll();
+  };
+}
+
+/**
+ * Mode 3: Word Slider ("Keep Your Motor Running" CVC Blending)
+ */
+export function startWordSlider(container, ctx) {
+  let disposed = false;
+  let lastWordId = null;
+  let roundTimer = null;
+  let useBee = false;
+  let activeKeyHandler = null;
+
+  const schedule = (fn, ms) => {
+    clearTimeout(roundTimer);
+    roundTimer = setTimeout(() => {
+      if (!disposed) fn();
+    }, ms);
+  };
+
+  function pickWord() {
+    const active = ctx.getActiveSliderWords();
+    const fallback = ctx.allWords.filter((w) => w.slider && w.groups.includes("group1"));
+    const pool = active.length ? active : fallback;
+    const candidates = pool.filter((w) => w.id !== lastWordId);
+    const chosen = pickRandom(candidates.length ? candidates : pool);
+    lastWordId = chosen.id;
+    return chosen;
+  }
+
+  function renderRound() {
+    if (disposed) return;
+    if (activeKeyHandler) {
+      window.removeEventListener("keydown", activeKeyHandler);
+      activeKeyHandler = null;
+    }
+
+    const word = pickWord();
+    const bugIsBee = useBee;
+    useBee = !useBee;
+    const n = word.letters.length;
+
+    let dragging = false;
+    let completed = false;
+    let progress = 0;
+    let activeIdx = -1;
+    let highestVisited = 0;
+
+    container.innerHTML = `
+      <div class="play-view slider-view">
+        <div class="slider-top-row">
+          <button type="button" class="speaker-btn slider-speaker-mini" id="sliderSpeaker" aria-label="Play word sounds">
+            ${ctx.svgs.speaker()}
+          </button>
+          ${
+            word.svg
+              ? `<div class="slider-picture-reveal" id="sliderPicture" aria-hidden="true">${word.svg}</div>`
+              : ""
+          }
+        </div>
+
+        <div class="slider-board" id="sliderBoard">
+          <div class="bubbles-row" id="bubblesRow">
+            <div class="bubbles-connector" aria-hidden="true">
+              <div class="bubbles-connector-fill" id="connectorFill"></div>
+            </div>
+            ${word.letters
+              .map(
+                (ltr, i) => `
+                <button
+                  type="button"
+                  class="stone-bubble ${i === 0 ? "visited" : ""}"
+                  data-idx="${i}"
+                  aria-label="${ltr}"
+                >${ltr}</button>`
+              )
+              .join("")}
+          </div>
+
+          <div class="drag-track-area" id="dragTrack" role="slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="${word.word}">
+            <div class="drag-track-rail">
+              <div class="drag-track-progress" id="trackProgress"></div>
+              <div class="track-chevrons" aria-hidden="true">
+                <span class="track-chevron"></span>
+                <span class="track-chevron"></span>
+                <span class="track-chevron"></span>
+                <span class="track-chevron"></span>
+              </div>
+            </div>
+            <div class="drag-bug idle-wiggle ${bugIsBee ? "bee-theme" : ""}" id="dragBug">
+              ${bugIsBee ? renderBeeSvg() : renderLadybugSvg()}
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const board = container.querySelector("#sliderBoard");
+    const bubbles = Array.from(container.querySelectorAll(".stone-bubble"));
+    const connectorFill = container.querySelector("#connectorFill");
+    const track = container.querySelector("#dragTrack");
+    const trackProgress = container.querySelector("#trackProgress");
+    const bug = container.querySelector("#dragBug");
+    const speakerBtn = container.querySelector("#sliderSpeaker");
+    const pictureReveal = container.querySelector("#sliderPicture");
+
+    function getMaxTravel() {
+      return Math.max(1, track.clientWidth - bug.offsetWidth);
+    }
+
+    function applyVisualProgress(t) {
+      progress = Math.max(0, Math.min(1, t));
+      const x = progress * getMaxTravel();
+      bug.style.transform = `translate(${x}px, -50%)`;
+      const pct = `${(progress * 100).toFixed(1)}%`;
+      trackProgress.style.width = pct;
+      connectorFill.style.width = pct;
+      track.setAttribute("aria-valuenow", String(Math.round(progress * 100)));
+    }
+
+    function activateBubble(idx, playSound = true) {
+      const clamped = Math.max(0, Math.min(n - 1, idx));
+      if (clamped > highestVisited) highestVisited = clamped;
+
+      bubbles.forEach((b, i) => {
+        b.classList.toggle("active", i === clamped);
+        b.classList.toggle("visited", i <= highestVisited);
+      });
+
+      if (playSound && clamped !== activeIdx) {
+        activeIdx = clamped;
+        ctx.audio.playPhoneme(word.phonemes[clamped], word.tts[clamped]);
+      } else {
+        activeIdx = clamped;
+      }
+    }
+
+    function completeWord() {
+      if (completed || disposed) return;
+      completed = true;
+      dragging = false;
+      bug.classList.remove("dragging", "idle-wiggle");
+      applyVisualProgress(1);
+
+      bubbles.forEach((b) => {
+        b.classList.remove("active");
+        b.classList.add("visited", "blended");
+      });
+
+      board.classList.add("completed");
+      board.insertAdjacentHTML("beforeend", renderSparkleBurst());
+      if (pictureReveal) {
+        pictureReveal.classList.add("shown");
+      }
+
+      ctx.audio.playSfx("bloom");
+      ctx.audio.playWord(word.word);
+      ctx.awardGrowth("slider", word.word);
+      schedule(renderRound, 2150);
+    }
+
+    function updateFromProgress(t) {
+      if (completed) return;
+      // Prevent jumping straight to the right edge in one accidental tap before visiting prior letters
+      const zoneIdx = Math.min(n - 1, Math.floor(t * n));
+      const maxAllowedZone = Math.min(n - 1, highestVisited + 1);
+
+      if (zoneIdx > maxAllowedZone && dragging) {
+        // Guide steadily through intermediate letters without skipping
+        const steppedT = (maxAllowedZone + 0.5) / n;
+        applyVisualProgress(steppedT);
+        activateBubble(maxAllowedZone, true);
+        return;
+      }
+
+      applyVisualProgress(t);
+      if (zoneIdx !== activeIdx) {
+        activateBubble(zoneIdx, true);
+      }
+
+      if (highestVisited >= n - 1 && t >= 0.9) {
+        completeWord();
+      }
+    }
+
+    function pointerToProgress(clientX) {
+      const rect = track.getBoundingClientRect();
+      const bugW = bug.offsetWidth || 96;
+      const maxTravel = Math.max(1, rect.width - bugW);
+      const raw = (clientX - rect.left - bugW / 2) / maxTravel;
+      return Math.max(0, Math.min(1, raw));
+    }
+
+    const onPointerDown = (e) => {
+      if (completed) return;
+      ctx.audio.unlock();
+      dragging = true;
+      bug.classList.add("dragging");
+      bug.classList.remove("idle-wiggle");
+      try {
+        track.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore browsers that reject capture on synthetic events.
+      }
+      const t = pointerToProgress(e.clientX);
+      // Allow starting smoothly from where the user grabs, or gently from the beginning
+      const targetIdx = Math.min(n - 1, Math.floor(t * n));
+      if (targetIdx <= highestVisited + 1) {
+        updateFromProgress(t);
+      } else {
+        ctx.audio.playSfx("step");
+        activateBubble(highestVisited, true);
+      }
+    };
+
+    const onPointerMove = (e) => {
+      if (!dragging || completed) return;
+      e.preventDefault();
+      const t = pointerToProgress(e.clientX);
+      updateFromProgress(t);
+    };
+
+    const onPointerUp = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      bug.classList.remove("dragging");
+      try {
+        if (track.hasPointerCapture(e.pointerId)) {
+          track.releasePointerCapture(e.pointerId);
+        }
+      } catch {
+        // Ignore release errors.
+      }
+      // Keep the bug right where the toddler reached so they can resume without frustration.
+      if (!completed && progress < 0.9) {
+        bug.classList.add("idle-wiggle");
+      }
+    };
+
+    track.addEventListener("pointerdown", onPointerDown);
+    track.addEventListener("pointermove", onPointerMove);
+    track.addEventListener("pointerup", onPointerUp);
+    track.addEventListener("pointercancel", onPointerUp);
+
+    // Sequential bubble taps (great for young toddlers & tablets)
+    bubbles.forEach((btn, idx) => {
+      btn.addEventListener("click", () => {
+        if (completed) return;
+        ctx.audio.unlock();
+        if (idx <= highestVisited + 1) {
+          const snapT = n === 1 ? 1 : idx / (n - 1);
+          applyVisualProgress(Math.min(idx === n - 1 ? 0.95 : snapT, 0.96));
+          activateBubble(idx, true);
+          if (idx === n - 1) {
+            setTimeout(() => completeWord(), 380);
+          }
+        } else {
+          // Gently play that tapped letter's sound while keeping progress intact
+          ctx.audio.playPhoneme(word.phonemes[idx], word.tts[idx]);
+        }
+      });
+    });
+
+    // Speaker replays segmented sounds slowly in sequence
+    speakerBtn.addEventListener("click", () => {
+      if (completed) return;
+      const items = word.phonemes.map((phonemeId, idx) => ({
+        phonemeId,
+        tts: word.tts[idx]
+      }));
+      ctx.audio.playPhonemeSequence(items, (stepIdx) => {
+        if (disposed || completed) return;
+        bubbles.forEach((b, i) => {
+          b.classList.toggle("active", i === stepIdx);
+        });
+      });
+    });
+
+    // Keyboard support for Chromebooks (Left/Right arrows step across the word)
+    activeKeyHandler = (e) => {
+      if (disposed || completed) return;
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        const nextIdx = Math.min(n - 1, activeIdx < 0 ? 0 : activeIdx + 1);
+        const snapT = n === 1 ? 1 : nextIdx / (n - 1);
+        applyVisualProgress(nextIdx === n - 1 ? 0.95 : snapT);
+        activateBubble(nextIdx, true);
+        if (nextIdx === n - 1) {
+          setTimeout(() => completeWord(), 380);
+        }
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        const prevIdx = Math.max(0, activeIdx <= 0 ? 0 : activeIdx - 1);
+        const snapT = n === 1 ? 0 : prevIdx / (n - 1);
+        applyVisualProgress(snapT);
+        activateBubble(prevIdx, true);
+      }
+    };
+    window.addEventListener("keydown", activeKeyHandler);
+
+    // Subtle welcome phoneme hint on the first bubble after layout settles
+    applyVisualProgress(0);
+    setTimeout(() => {
+      if (!disposed && !completed && activeIdx === -1) {
+        activateBubble(0, true);
+      }
+    }, 240);
+  }
+
+  renderRound();
+
+  return () => {
+    disposed = true;
+    clearTimeout(roundTimer);
+    if (activeKeyHandler) {
+      window.removeEventListener("keydown", activeKeyHandler);
+      activeKeyHandler = null;
+    }
+    ctx.audio.stopAll();
+  };
+}

@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sound Sprout</title>
+  <meta name="description" content="Sound Sprout — a sunlit, zero-text, audio-first early reading garden for toddlers and pre-readers." />
+  <meta name="theme-color" content="#F4FAF3" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+
+<body>
+  <div class="garden-app" id="gardenApp">
+    <!-- Decorative soft clouds (zero text) -->
+    <div class="sky-clouds" aria-hidden="true">
+      <div class="cloud cloud-1"></div>
+      <div class="cloud cloud-2"></div>
+    </div>
+
+    <!-- Top bar: Sun / Home on left, mini plant growth in center, discrete Parent Corner icon on right -->
+    <header class="top-bar">
+      <div class="top-left" id="topLeft"></div>
+      <div class="top-center" id="topCenter"></div>
+      <div class="top-right">
+        <button
+          type="button"
+          class="parent-btn"
+          id="btnParentCorner"
+          aria-label="Parent Corner"
+          title="Parent Corner"
+        >
+          <svg viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">
+            <rect x="8" y="14" width="16" height="12" rx="3.5" fill="none" stroke="currentColor" stroke-width="2.4" />
+            <path d="M11 14 V10.5 A5 5 0 0 1 21 10.5 V14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+            <circle cx="16" cy="20" r="1.9" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main dynamic stage: Visual Garden Hub or active play mode -->
+    <main class="stage" id="stage" aria-live="polite"></main>
+
+    <!-- Subtle footer link back to hub -->
+    <footer class="hub-footer">
+      <a class="hub-back-link" href="https://jmrunkle.github.io/">← All Apps</a>
+    </footer>
+
+    <!-- Celebratory watering / bloom overlay -->
+    <div class="celebration-layer" id="celebrationLayer" aria-hidden="true"></div>
+  </div>
+
+  <!-- Parent Corner Modal (adult controls only) -->
+  <div
+    id="parentModal"
+    class="modal-backdrop hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="parentModalTitle"
+  >
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="parentModalTitle">Parent Corner</h2>
+          <p class="modal-subtitle">Progress overview, sound sets &amp; audio checks</p>
+        </div>
+        <button type="button" class="modal-close-btn" id="btnCloseParent" aria-label="Close Parent Corner">✕</button>
+      </div>
+
+      <section class="panel-section">
+        <h3>Garden Progress</h3>
+        <div class="stats-grid" id="parentStats"></div>
+        <div class="mini-garden-strip" id="parentGardenStrip"></div>
+      </section>
+
+      <section class="panel-section">
+        <h3>Sound Sets</h3>
+        <div class="group-toggles" id="parentGroupToggles"></div>
+        <p class="panel-hint" id="parentActiveCount"></p>
+      </section>
+
+      <section class="panel-section">
+        <h3>Sound Hunt Cards</h3>
+        <div class="segmented-row" id="parentChoiceToggle">
+          <button type="button" class="seg-btn" data-choices="2">2 Cards (Starter)</button>
+          <button type="button" class="seg-btn" data-choices="3">3 Cards</button>
+        </div>
+      </section>
+
+      <section class="panel-section">
+        <h3>Audio</h3>
+        <div class="audio-controls-row">
+          <button type="button" class="toggle-chip" id="btnToggleMute">Mute All: Off</button>
+          <button type="button" class="toggle-chip" id="btnToggleSfx">Garden Chimes: On</button>
+          <button type="button" class="check-btn" id="btnCheckAudio">Audio Check</button>
+        </div>
+        <div class="audio-status" id="audioStatus" aria-live="polite"></div>
+      </section>
+
+      <div class="panel-footer">
+        <button type="button" class="danger-btn" id="btnResetGarden">Reset Garden</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+
+</html>
