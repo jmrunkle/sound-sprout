@@ -61,11 +61,17 @@ function renderBeeSvg() {
 }
 
 /**
- * Mode 1: Sound Hunt (Letter -> Sound)
+ * Mode 1: Sound Hunt (Letter -> Sound, Paired-to-Split Mastery)
+ *
+ * Letters begin paired (e.g. "M m") until 3 clean first-try passes in a row.
+ * Then they split into separate Uppercase and Lowercase drills.
+ * 2 clean first-try passes in a row on Lowercase after splitting unlocks
+ * the letter's unique botanical flower!
  */
 export function startSoundHunt(container, ctx) {
   let disposed = false;
   let lastTargetId = null;
+  let lastForm = null;
   let roundTimer = null;
   let locked = false;
 
@@ -84,9 +90,12 @@ export function startSoundHunt(container, ctx) {
     const uniquePhonemeIds = new Set(pool.map((s) => s.phonemeId));
     const desiredCount = Math.min(ctx.getHuntChoices(), uniquePhonemeIds.size);
 
-    const candidates = pool.filter((s) => s.id !== lastTargetId);
-    const target = pickRandom(candidates.length ? candidates : pool);
+    const masteryMap = ctx.getLetterMastery();
+    const target = ctx.mastery.pickSoundTarget(pool, masteryMap, lastTargetId) || pool[0];
+    const progress = ctx.mastery.getLetterProgress(masteryMap, target.id);
+    const drillForm = ctx.mastery.pickDrillForm(progress, lastForm);
     lastTargetId = target.id;
+    lastForm = drillForm;
 
     const chosen = [target];
     const usedPhonemes = new Set([target.phonemeId]);
@@ -98,13 +107,47 @@ export function startSoundHunt(container, ctx) {
       usedPhonemes.add(item.phonemeId);
     }
 
-    return { target, cards: shuffle(chosen) };
+    return { target, drillForm, progress, cards: shuffle(chosen) };
+  }
+
+  function formatCardContent(card, drillForm) {
+    if (drillForm === "paired") {
+      return `<span class="glyph-upper">${card.upper}</span><span class="glyph-lower">${card.lower}</span>`;
+    }
+    return drillForm === "upper" ? card.upper : card.lower;
+  }
+
+  function renderStreakIndicator(target, drillForm, progress) {
+    if (progress.phase === "mastered" && progress.upperMastered) {
+      return `<div class="hunt-streak-bar is-mastered" aria-label="Mastered">
+        <span class="streak-flower-mini">${ctx.svgs.flower(target.id)}</span>
+      </div>`;
+    }
+
+    if (progress.phase === "paired") {
+      const filled = progress.pairedStreak;
+      const total = ctx.mastery.PAIRED_TARGET;
+      return `<div class="hunt-streak-bar is-paired" aria-label="Paired progress">
+        ${Array.from({ length: total }, (_, i) => `<span class="streak-pip ${i < filled ? "filled" : ""}"></span>`).join("")}
+      </div>`;
+    }
+
+    const isUpper = drillForm === "upper";
+    const filled = isUpper ? progress.upperStreak : progress.lowerStreak;
+    const total = ctx.mastery.SPLIT_TARGET;
+    const badgeGlyph = isUpper ? target.upper : target.lower;
+    return `<div class="hunt-streak-bar is-split ${isUpper ? "form-upper" : "form-lower"}" aria-label="${isUpper ? "Uppercase" : "Lowercase"} progress">
+      <span class="streak-case-chip">${badgeGlyph}</span>
+      ${Array.from({ length: total }, (_, i) => `<span class="streak-pip ${i < filled ? "filled" : ""}"></span>`).join("")}
+    </div>`;
   }
 
   function renderRound() {
     if (disposed) return;
     locked = false;
-    const { target, cards } = pickRound();
+    let roundHadMiss = false;
+    const { target, drillForm, progress: initialProgress, cards } = pickRound();
+    let currentProgress = initialProgress;
 
     container.innerHTML = `
       <div class="play-view hunt-view">
@@ -112,24 +155,37 @@ export function startSoundHunt(container, ctx) {
           <button type="button" class="speaker-btn" id="huntSpeaker" aria-label="Play sound">
             ${ctx.svgs.speaker()}
           </button>
+          <div id="huntStreakWrap">
+            ${renderStreakIndicator(target, drillForm, currentProgress)}
+          </div>
         </div>
         <div class="cards-grid count-${cards.length}" id="huntCards">
           ${cards
-            .map(
-              (card) => `
+            .map((card) => {
+              const isDigraph = card.lower.length > 1;
+              const cls = `choice-card letter-card form-${drillForm}${isDigraph ? " is-digraph" : ""}`;
+              const label =
+                drillForm === "paired"
+                  ? `${card.upper} ${card.lower}`
+                  : drillForm === "upper"
+                    ? card.upper
+                    : card.lower;
+              return `
               <button
                 type="button"
-                class="choice-card letter-card"
+                class="${cls}"
                 data-sound-id="${card.id}"
-                aria-label="${card.letter}"
-              >${card.letter}</button>`
-            )
+                aria-label="${label}"
+              >${formatCardContent(card, drillForm)}</button>`;
+            })
             .join("")}
         </div>
       </div>
     `;
 
     const speakerBtn = container.querySelector("#huntSpeaker");
+    const streakWrap = container.querySelector("#huntStreakWrap");
+
     const nudgeSpeaker = () => {
       speakerBtn.classList.remove("nudge");
       void speakerBtn.offsetWidth;
@@ -157,6 +213,31 @@ export function startSoundHunt(container, ctx) {
           locked = true;
           btn.classList.add("celebrate");
           btn.insertAdjacentHTML("beforeend", renderWateringOverlay(ctx.svgs.wateringCan()));
+
+          if (!roundHadMiss) {
+            const { progress: nextProg, event } = ctx.recordSoundAttempt(target.id, drillForm, true);
+            currentProgress = nextProg;
+            streakWrap.innerHTML = renderStreakIndicator(target, drillForm, currentProgress);
+
+            if (event === "split") {
+              ctx.audio.playSfx("split");
+              ctx.audio.playPhoneme(target.phonemeId, target.tts, { interrupt: false });
+              ctx.awardGrowth("hunt", target.letter, { suppressBloomToast: true });
+              ctx.celebrateLetterSplit(target);
+              schedule(renderRound, 2000);
+              return;
+            }
+
+            if (event === "mastered") {
+              ctx.audio.playSfx("mastery");
+              ctx.audio.playPhoneme(target.phonemeId, target.tts, { interrupt: false });
+              ctx.awardGrowth("hunt", target.letter, { suppressBloomToast: true });
+              ctx.celebrateLetterMastery(target);
+              schedule(renderRound, 2900);
+              return;
+            }
+          }
+
           ctx.audio.playSfx("water");
           ctx.audio.playPhoneme(target.phonemeId, target.tts);
           ctx.awardGrowth("hunt", target.letter);
@@ -166,6 +247,14 @@ export function startSoundHunt(container, ctx) {
           ctx.audio.playPhoneme(picked.phonemeId, picked.tts);
           btn.classList.add("soft-dim");
           nudgeSpeaker();
+
+          if (!roundHadMiss) {
+            roundHadMiss = true;
+            const { progress: nextProg } = ctx.recordSoundAttempt(target.id, drillForm, false);
+            currentProgress = nextProg;
+            streakWrap.innerHTML = renderStreakIndicator(target, drillForm, currentProgress);
+          }
+
           setTimeout(() => {
             if (!disposed) btn.classList.remove("soft-dim");
           }, 900);

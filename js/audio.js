@@ -364,6 +364,18 @@ function playSfx(type) {
       // Cheerful two-note twinkle
       playTone(ctx, 659.25, 0.0, 0.16, "sine", 0.08);
       playTone(ctx, 987.77, 0.11, 0.24, "sine", 0.08);
+    } else if (type === "split") {
+      // Crisp 3-note sparkle when paired letter splits into upper + lower
+      playTone(ctx, 659.25, 0.0, 0.18, "triangle", 0.09);
+      playTone(ctx, 830.61, 0.09, 0.2, "triangle", 0.09);
+      playTone(ctx, 987.77, 0.18, 0.34, "sine", 0.1);
+    } else if (type === "mastery") {
+      // Warm celebratory flower-unlock fanfare
+      const notes = [523.25, 659.25, 783.99, 987.77, 1046.5];
+      notes.forEach((freq, idx) => {
+        playTone(ctx, freq, idx * 0.08, idx === notes.length - 1 ? 0.55 : 0.3, "triangle", 0.1);
+      });
+      playTone(ctx, 1318.5, 0.36, 0.48, "sine", 0.07);
     }
   } catch {
     // Ignore audio context scheduling errors.

@@ -1,5 +1,7 @@
 import { AudioEngine } from "./audio.js";
 import { startSoundHunt, startOralBlend, startWordSlider } from "./modes.js";
+import { getFlowerMeta, renderFlowerSvg } from "./flowers.js";
+import * as Mastery from "./mastery.js";
 
 const STORAGE_KEY = "sound_sprout_progress_v1";
 const FLOWER_COLORS = ["#F4C430", "#E57373", "#5DA9E9", "#BA68C8", "#FF8A65"];
@@ -8,6 +10,7 @@ function createDefaultState() {
   return {
     activeStage: 0, // 0: seed, 1: sprout, 2: bud, 3: bloom -> stored in bloomedFlowers
     bloomedFlowers: [],
+    letterMastery: {},
     stats: {
       huntCorrect: 0,
       blendCorrect: 0,
@@ -29,11 +32,18 @@ function loadState() {
     if (!raw) return createDefaultState();
     const parsed = JSON.parse(raw);
     const def = createDefaultState();
+    const letterMastery = {};
+    if (parsed.letterMastery && typeof parsed.letterMastery === "object") {
+      for (const [id, entry] of Object.entries(parsed.letterMastery)) {
+        letterMastery[id] = Mastery.normalizeLetterProgress(entry);
+      }
+    }
     return {
       activeStage: Number.isInteger(parsed.activeStage)
         ? Math.max(0, Math.min(2, parsed.activeStage))
         : def.activeStage,
       bloomedFlowers: Array.isArray(parsed.bloomedFlowers) ? parsed.bloomedFlowers : [],
+      letterMastery,
       stats: {
         huntCorrect: Number(parsed.stats?.huntCorrect) || 0,
         blendCorrect: Number(parsed.stats?.blendCorrect) || 0,
@@ -164,14 +174,14 @@ function renderWateringCanSvg() {
 }
 
 function renderModeTileSvg(mode) {
+  // Paired letters -> lowercase/uppercase split icon on Sound Hunt tile
   if (mode === "hunt") {
-    // Big friendly sound wave + lowercase letter "m"
     return `<svg viewBox="0 0 180 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <rect x="18" y="22" width="84" height="96" rx="22" fill="#FFFFFF" stroke="#5DA9E9" stroke-width="6"/>
-      <text x="60" y="92" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="72" font-weight="700" fill="#5C4033">m</text>
-      <circle cx="132" cy="68" r="32" fill="#5DA9E9" stroke="#FFFFFF" stroke-width="5"/>
-      <path d="M118 62 H125 L134 53 V83 L125 74 H118 Z" fill="#FFFFFF"/>
-      <path d="M140 61 Q146 68 140 75" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
+      <rect x="12" y="22" width="96" height="96" rx="22" fill="#FFFFFF" stroke="#5DA9E9" stroke-width="6"/>
+      <text x="60" y="88" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="48" font-weight="700" fill="#5C4033">M m</text>
+      <circle cx="136" cy="68" r="30" fill="#5DA9E9" stroke="#FFFFFF" stroke-width="5"/>
+      <path d="M123 62 H130 L138 54 V82 L130 74 H123 Z" fill="#FFFFFF"/>
+      <path d="M144 61 Q150 68 144 75" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
     </svg>`;
   }
   if (mode === "blend") {
@@ -250,6 +260,18 @@ function getActiveSliderWords() {
   return data.words.filter((w) => w.slider && w.groups.every((g) => enabled.has(g)));
 }
 
+function getMasteredCount() {
+  return data.sounds.filter((s) => Mastery.getLetterProgress(state.letterMastery, s.id).mastered).length;
+}
+
+function recordSoundAttempt(soundId, form, passed) {
+  const prev = Mastery.getLetterProgress(state.letterMastery, soundId);
+  const result = Mastery.recordAttempt(prev, form, passed);
+  state.letterMastery[soundId] = result.progress;
+  saveState();
+  return result;
+}
+
 function showBloomToast(color) {
   const toast = document.createElement("div");
   toast.className = "bloom-toast";
@@ -258,6 +280,64 @@ function showBloomToast(color) {
   setTimeout(() => {
     toast.remove();
   }, 1650);
+}
+
+function celebrateLetterSplit(sound) {
+  const toast = document.createElement("div");
+  toast.className = "split-toast";
+  toast.innerHTML = `
+    <div class="split-pair-stage">
+      <span class="split-chip split-left">${sound.upper}</span>
+      <span class="split-sprout">${renderPlantSvg(1)}</span>
+      <span class="split-chip split-right">${sound.lower}</span>
+    </div>
+  `;
+  celebrationLayer.appendChild(toast);
+  setTimeout(() => {
+    toast.remove();
+  }, 1950);
+}
+
+function celebrateLetterMastery(sound) {
+  const meta = getFlowerMeta(sound.id);
+  const confettiColors = ["#F4C430", "#E57373", "#5DA9E9", "#4CAF50", "#BA68C8", "#FF8A65", meta.color];
+  const petals = Array.from({ length: 18 }, (_, i) => {
+    const left = Math.round((i / 18) * 100 + (i % 3) * 2);
+    const delay = (i * 0.08).toFixed(2);
+    const dur = (1.9 + (i % 4) * 0.35).toFixed(2);
+    const color = confettiColors[i % confettiColors.length];
+    return `<span class="confetti-petal" style="left:${left}%;background:${color};animation-delay:${delay}s;animation-duration:${dur}s;"></span>`;
+  }).join("");
+
+  const overlay = document.createElement("div");
+  overlay.className = "mastery-overlay";
+  overlay.innerHTML = `
+    <div class="confetti-field" aria-hidden="true">${petals}</div>
+    <div class="mastery-card">
+      <div class="mastery-sunburst" aria-hidden="true"></div>
+      <div class="mastery-flower">${renderFlowerSvg(sound.id)}</div>
+      <div class="mastery-letter-pill">
+        <span>${sound.upper}</span>
+        <span>${sound.lower}</span>
+      </div>
+    </div>
+  `;
+  celebrationLayer.appendChild(overlay);
+
+  let closed = false;
+  const dismiss = () => {
+    if (closed) return;
+    closed = true;
+    overlay.classList.add("fade-out");
+    setTimeout(() => overlay.remove(), 260);
+  };
+
+  setTimeout(() => {
+    overlay.style.pointerEvents = "auto";
+    overlay.addEventListener("click", dismiss, { once: true });
+  }, 850);
+
+  setTimeout(dismiss, 2750);
 }
 
 function updateTopBar(popPlant = false, flashBloom = false) {
@@ -316,7 +396,8 @@ function updateTopBar(popPlant = false, flashBloom = false) {
   `;
 }
 
-function awardGrowth(modeKey, itemKey) {
+function awardGrowth(modeKey, itemKey, opts = {}) {
+  const { suppressBloomToast = false } = opts;
   if (modeKey === "hunt") state.stats.huntCorrect += 1;
   if (modeKey === "blend") state.stats.blendCorrect += 1;
   if (modeKey === "slider") state.stats.sliderCorrect += 1;
@@ -331,7 +412,7 @@ function awardGrowth(modeKey, itemKey) {
     state.activeStage = 0;
     saveState();
     updateTopBar(true, true);
-    showBloomToast(color);
+    if (!suppressBloomToast) showBloomToast(color);
     setTimeout(() => {
       if (currentView !== "hub") updateTopBar(false, false);
     }, 1500);
@@ -343,8 +424,39 @@ function awardGrowth(modeKey, itemKey) {
 }
 
 function renderHub() {
+  const activeSounds = getActiveSounds();
+  const masteredSounds = data.sounds
+    .filter((s) => Mastery.getLetterProgress(state.letterMastery, s.id).mastered)
+    .sort((a, b) => {
+      const ta = state.letterMastery[a.id]?.unlockedAt || 0;
+      const tb = state.letterMastery[b.id]?.unlockedAt || 0;
+      return ta - tb;
+    });
+  const focusSounds = Mastery.getFocusSounds(activeSounds, state.letterMastery, 5);
   const activeColor = FLOWER_COLORS[state.bloomedFlowers.length % FLOWER_COLORS.length];
-  const visibleFlowers = state.bloomedFlowers.slice(-12);
+  const masteredTotal = masteredSounds.length;
+
+  const gardenItemsHtml = masteredSounds.length || focusSounds.length
+    ? [
+        ...masteredSounds.map(
+          (s) => `
+          <button
+            type="button"
+            class="garden-slot flower-sway garden-flower-btn"
+            data-sound-id="${s.id}"
+            aria-label="${s.upper} ${s.lower} ${getFlowerMeta(s.id).name}"
+          >
+            ${renderFlowerSvg(s.id)}
+            <span class="garden-flower-letter">${s.lower}</span>
+          </button>`
+        ),
+        ...focusSounds.slice(0, Math.max(1, 5 - Math.min(3, masteredSounds.length))).map((s) => {
+          const p = Mastery.getLetterProgress(state.letterMastery, s.id);
+          const stageNum = p.phase === "split" ? 2 : p.pairedStreak > 0 ? 1 : 0;
+          return `<div class="garden-slot active-sprout" aria-hidden="true">${renderPlantSvg(stageNum, getFlowerMeta(s.id).color)}</div>`;
+        })
+      ].join("")
+    : `<div class="garden-slot active-sprout">${renderPlantSvg(state.activeStage, activeColor)}</div>`;
 
   stage.innerHTML = `
     <div class="hub-view">
@@ -361,13 +473,12 @@ function renderHub() {
       </div>
 
       <div class="garden-bed" aria-label="Garden">
+        <div class="garden-count-pill" aria-label="${masteredTotal} of ${data.sounds.length} flowers unlocked">
+          <span>🌸</span>
+          <span>${masteredTotal}/${data.sounds.length}</span>
+        </div>
         <div class="garden-row">
-          ${visibleFlowers
-            .map(
-              (f) => `<div class="garden-slot flower-sway">${renderPlantSvg(3, f.color)}</div>`
-            )
-            .join("")}
-          <div class="garden-slot active-sprout">${renderPlantSvg(state.activeStage, activeColor)}</div>
+          ${gardenItemsHtml}
         </div>
         <div class="garden-soil"></div>
       </div>
@@ -381,21 +492,39 @@ function renderHub() {
       navigate(btn.dataset.mode);
     });
   });
+
+  stage.querySelectorAll(".garden-flower-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sound = data.sounds.find((s) => s.id === btn.dataset.soundId);
+      if (!sound) return;
+      AudioEngine.unlock();
+      AudioEngine.playPhoneme(sound.phonemeId, sound.tts);
+      btn.classList.remove("flower-pop");
+      void btn.offsetWidth;
+      btn.classList.add("flower-pop");
+    });
+  });
 }
 
 function createModeContext() {
   return {
     audio: AudioEngine,
+    mastery: Mastery,
     allSounds: data.sounds,
     allWords: data.words,
     getActiveSounds,
     getActiveOralWords,
     getActiveSliderWords,
+    getLetterMastery: () => state.letterMastery,
+    recordSoundAttempt,
+    celebrateLetterSplit,
+    celebrateLetterMastery,
     getHuntChoices: () => state.settings.huntChoices,
     awardGrowth,
     svgs: {
       speaker: renderSpeakerSvg,
-      wateringCan: renderWateringCanSvg
+      wateringCan: renderWateringCanSvg,
+      flower: renderFlowerSvg
     }
   };
 }
@@ -428,9 +557,10 @@ function renderParentModal() {
   const muteBtn = document.getElementById("btnToggleMute");
   const sfxBtn = document.getElementById("btnToggleSfx");
 
+  const masteredCount = getMasteredCount();
   statsEl.innerHTML = `
     <div class="stat-box">
-      <div class="stat-num">${state.bloomedFlowers.length}</div>
+      <div class="stat-num">${masteredCount}/${data.sounds.length}</div>
       <div class="stat-label">Flowers</div>
     </div>
     <div class="stat-box">
@@ -447,14 +577,33 @@ function renderParentModal() {
     </div>
   `;
 
-  if (state.bloomedFlowers.length) {
-    stripEl.innerHTML = state.bloomedFlowers
-      .slice(-18)
-      .map((f) => renderPlantSvg(3, f.color))
-      .join("");
-  } else {
-    stripEl.innerHTML = `<span class="panel-hint" style="margin:0;">Every 3 right answers blooms a flower here.</span>`;
-  }
+  stripEl.className = "mastery-grid";
+  stripEl.innerHTML = data.sounds
+    .map((s) => {
+      const p = Mastery.getLetterProgress(state.letterMastery, s.id);
+      const flower = getFlowerMeta(s.id);
+      if (p.mastered) {
+        return `<div class="mastery-cell is-mastered" title="${flower.name}">
+          <div class="mastery-cell-flower">${renderFlowerSvg(s.id)}</div>
+          <div class="mastery-cell-label">${s.upper} ${s.lower}</div>
+          <div class="mastery-cell-meta">${flower.name}</div>
+        </div>`;
+      }
+      if (p.phase === "split") {
+        return `<div class="mastery-cell is-split">
+          <div class="mastery-cell-label">${s.upper} ${s.lower}</div>
+          <div class="mastery-cell-split-badges">
+            <span class="mini-badge ${p.upperMastered ? "done" : "upper"}">${s.upper} ${p.upperStreak}/${Mastery.SPLIT_TARGET}</span>
+            <span class="mini-badge lower">${s.lower} ${p.lowerStreak}/${Mastery.SPLIT_TARGET}</span>
+          </div>
+        </div>`;
+      }
+      return `<div class="mastery-cell is-paired">
+        <div class="mastery-cell-label">${s.upper} ${s.lower}</div>
+        <div class="mastery-cell-meta">${p.pairedStreak}/${Mastery.PAIRED_TARGET}</div>
+      </div>`;
+    })
+    .join("");
 
   const enabled = new Set(state.settings.enabledGroups);
   groupsEl.innerHTML = data.groups
