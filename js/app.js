@@ -837,9 +837,53 @@ function wireParentControls() {
   });
 }
 
+let deferredInstallPrompt = null;
+
+function registerServiceWorker() {
+  if (!("serviceWorker" in navigator)) return;
+  const isSecure =
+    window.isSecureContext ||
+    location.hostname === "localhost" ||
+    location.hostname === "127.0.0.1";
+  if (!isSecure) return;
+  navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(() => {
+    // Gracefully ignore SW registration failures on restricted browsers.
+  });
+}
+
+function wireInstallPrompt() {
+  const installBtn = document.getElementById("btnInstallApp");
+  if (!installBtn) return;
+
+  window.addEventListener("beforeinstallprompt", (e) => {
+    e.preventDefault();
+    deferredInstallPrompt = e;
+    installBtn.classList.remove("hidden");
+  });
+
+  window.addEventListener("appinstalled", () => {
+    deferredInstallPrompt = null;
+    installBtn.classList.add("hidden");
+  });
+
+  installBtn.addEventListener("click", async () => {
+    if (!deferredInstallPrompt) return;
+    deferredInstallPrompt.prompt();
+    try {
+      await deferredInstallPrompt.userChoice;
+    } catch {
+      // Ignore dismissed prompt errors.
+    }
+    deferredInstallPrompt = null;
+    installBtn.classList.add("hidden");
+  });
+}
+
 async function init() {
   syncAudioSettings();
   wireParentControls();
+  wireInstallPrompt();
+  registerServiceWorker();
 
   // Unlock Web Audio on first user interaction
   document.addEventListener("pointerdown", () => AudioEngine.unlock(), { once: true, passive: true });
