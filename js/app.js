@@ -1,5 +1,5 @@
 import { AudioEngine } from "./audio.js";
-import { startSoundHunt, startOralBlend, startWordSlider } from "./modes.js";
+import { startSoundHunt, startOralBlend } from "./modes.js";
 import { getFlowerMeta, renderFlowerSvg } from "./flowers.js";
 import * as Mastery from "./mastery.js";
 
@@ -212,30 +212,7 @@ function renderModeTileSvg(mode) {
       <polygon points="134,75 142,75 138,79" fill="#E57373"/>
     </svg>`;
   }
-  // Word Slider: 3 stepping stone bubbles + ladybug gliding underneath
-  return `<svg viewBox="0 0 180 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <line x1="34" y1="48" x2="146" y2="48" stroke="#C8E6C9" stroke-width="10" stroke-linecap="round"/>
-    <circle cx="38" cy="48" r="22" fill="#FFF3C4" stroke="#4CAF50" stroke-width="5"/>
-    <circle cx="90" cy="48" r="22" fill="#FFFFFF" stroke="#C8E6C9" stroke-width="5"/>
-    <circle cx="142" cy="48" r="22" fill="#FFFFFF" stroke="#C8E6C9" stroke-width="5"/>
-    <text x="38" y="59" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="30" font-weight="700" fill="#5C4033">s</text>
-    <text x="90" y="59" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="30" font-weight="700" fill="#5C4033">a</text>
-    <text x="142" y="59" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="30" font-weight="700" fill="#5C4033">t</text>
-    <rect x="24" y="96" width="132" height="14" rx="7" fill="#E5F0E3" stroke="#C8E6C9" stroke-width="3"/>
-    <path d="M98 92 L112 103 L98 114" fill="none" stroke="#5C4033" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity="0.5"/>
-    <circle cx="52" cy="103" r="23" fill="#FFFFFF" stroke="#E57373" stroke-width="4"/>
-    <path d="M40 97 L34 93 M39 105 L32 105 M40 112 L34 116 M64 97 L70 93 M65 105 L72 105 M64 112 L70 116" stroke="#5C4033" stroke-width="2.4" stroke-linecap="round"/>
-    <path d="M48 92 Q44 85 39 88 M56 92 Q60 85 65 88" stroke="#5C4033" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-    <ellipse cx="52" cy="104" rx="11.5" ry="12.5" fill="#E57373" stroke="#5C4033" stroke-width="2.2"/>
-    <path d="M42.5 98 Q52 91 61.5 98 A11.5 12.5 0 0 0 42.5 98 Z" fill="#5C4033"/>
-    <circle cx="49" cy="95" r="1.4" fill="#F4FAF3"/>
-    <circle cx="55" cy="95" r="1.4" fill="#F4FAF3"/>
-    <line x1="52" y1="97" x2="52" y2="116" stroke="#5C4033" stroke-width="2"/>
-    <circle cx="47" cy="104" r="2.2" fill="#5C4033"/>
-    <circle cx="57" cy="104" r="2.2" fill="#5C4033"/>
-    <circle cx="48" cy="111" r="1.9" fill="#5C4033"/>
-    <circle cx="56" cy="111" r="1.9" fill="#5C4033"/>
-  </svg>`;
+  return "";
 }
 
 /* App State */
@@ -291,11 +268,6 @@ function getActiveOralWords() {
   return data.words.filter(
     (w) => w.oralBlend && w.svg && w.letters.every((ltr) => introduced.has(ltr))
   );
-}
-
-function getActiveSliderWords() {
-  const introduced = getIntroducedLetterSet();
-  return data.words.filter((w) => w.slider && w.letters.every((ltr) => introduced.has(ltr)));
 }
 
 function getMasteredCount() {
@@ -527,15 +499,12 @@ function renderHub() {
 
   stage.innerHTML = `
     <div class="hub-view">
-      <div class="mode-tiles">
+      <div class="mode-tiles mode-tiles-2">
         <button type="button" class="mode-tile tile-hunt" data-mode="hunt" aria-label="Sound Hunt">
           ${renderModeTileSvg("hunt")}
         </button>
         <button type="button" class="mode-tile tile-blend" data-mode="blend" aria-label="Oral Blend">
           ${renderModeTileSvg("blend")}
-        </button>
-        <button type="button" class="mode-tile tile-slider" data-mode="slider" aria-label="Word Slider">
-          ${renderModeTileSvg("slider")}
         </button>
       </div>
 
@@ -583,7 +552,6 @@ function createModeContext() {
     allWords: data.words,
     getActiveSounds,
     getActiveOralWords,
-    getActiveSliderWords,
     getInProgressIds: () => state.progression.inProgressIds.slice(),
     getLetterMastery: () => state.letterMastery,
     recordSoundAttempt,
@@ -613,8 +581,6 @@ function navigate(view) {
     activeCleanup = startSoundHunt(stage, createModeContext());
   } else if (view === "blend") {
     activeCleanup = startOralBlend(stage, createModeContext());
-  } else if (view === "slider") {
-    activeCleanup = startWordSlider(stage, createModeContext());
   }
 }
 
@@ -655,7 +621,7 @@ function renderParentModal() {
       <div class="stat-label">Last 10</div>
     </div>
     <div class="stat-box">
-      <div class="stat-num">${state.stats.blendCorrect + state.stats.sliderCorrect}</div>
+      <div class="stat-num">${state.stats.blendCorrect}</div>
       <div class="stat-label">Words</div>
     </div>
   `;

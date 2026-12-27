@@ -343,6 +343,11 @@ a:focus-visible {
   gap: 24px;
 }
 
+.mode-tiles.mode-tiles-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 640px;
+}
+
 .mode-tile {
   min-height: 220px;
   padding: 22px 18px;
@@ -366,11 +371,6 @@ a:focus-visible {
 .mode-tile.tile-blend {
   border-color: var(--sunlit-yellow);
   background: linear-gradient(180deg, #FFFFFF 0%, #FFFBEB 100%);
-}
-
-.mode-tile.tile-slider {
-  border-color: var(--berry-coral);
-  background: linear-gradient(180deg, #FFFFFF 0%, #FFF4F4 100%);
 }
 
 .mode-tile:hover {
@@ -1037,243 +1037,6 @@ a:focus-visible {
 .sparkle-star:nth-child(3) { bottom: 6%; left: -8px; animation-delay: 0.14s; }
 .sparkle-star:nth-child(4) { bottom: 4%; right: -8px; animation-delay: 0.18s; }
 .sparkle-star:nth-child(5) { top: 40%; right: -14px; animation-delay: 0.05s; }
-
-/* Word Slider ("Keep Your Motor Running") */
-.slider-view {
-  gap: 22px;
-}
-
-.slider-top-row {
-  position: relative;
-  width: 100%;
-  min-height: 108px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.slider-speaker-mini {
-  min-width: 96px;
-  min-height: 96px;
-}
-
-.slider-picture-reveal {
-  position: absolute;
-  left: calc(50% + 76px);
-  width: 108px;
-  height: 108px;
-  border-radius: 26px;
-  background: var(--card-bg);
-  border: 5px solid var(--sprout-green);
-  box-shadow: var(--shadow-soft);
-  display: grid;
-  place-items: center;
-  padding: 8px;
-  opacity: 0;
-  transform: scale(0.5);
-  pointer-events: none;
-  transition: opacity 0.3s ease, transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.slider-picture-reveal.shown {
-  opacity: 1;
-  transform: scale(1);
-}
-
-.slider-picture-reveal svg {
-  width: 100%;
-  height: 100%;
-}
-
-.slider-board {
-  position: relative;
-  width: 100%;
-  max-width: 780px;
-  padding: 28px 26px 26px;
-  border-radius: 36px;
-  background: rgba(255, 255, 255, 0.88);
-  border: 5px solid var(--sprout-soft);
-  box-shadow: var(--shadow-soft);
-  display: flex;
-  flex-direction: column;
-  gap: 26px;
-}
-
-.bubbles-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 12px;
-  gap: 12px;
-}
-
-.bubbles-connector {
-  position: absolute;
-  left: 56px;
-  right: 56px;
-  top: 50%;
-  height: 16px;
-  transform: translateY(-50%);
-  background: #DCEAD9;
-  border-radius: 999px;
-  overflow: hidden;
-  z-index: 0;
-}
-
-.bubbles-connector-fill {
-  height: 100%;
-  width: 0%;
-  background: linear-gradient(90deg, var(--sprout-green) 0%, var(--sunlit-yellow) 100%);
-  border-radius: 999px;
-  transition: width 0.14s ease;
-}
-
-.stone-bubble {
-  position: relative;
-  z-index: 1;
-  min-width: 112px;
-  min-height: 112px;
-  width: clamp(112px, 18vw, 148px);
-  height: clamp(112px, 18vw, 148px);
-  border-radius: 50%;
-  background: var(--card-bg);
-  border: 7px solid #C6DEC5;
-  box-shadow: 0 8px 0 rgba(92, 64, 51, 0.12);
-  display: grid;
-  place-items: center;
-  font-family: var(--letter-font);
-  font-size: clamp(3.8rem, 8vw, 5.4rem);
-  font-weight: 700;
-  color: var(--soil-brown);
-  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
-}
-
-.stone-bubble.visited {
-  background: var(--sunlit-soft);
-  border-color: var(--sunlit-yellow);
-  box-shadow: 0 8px 0 rgba(212, 161, 15, 0.25);
-}
-
-.stone-bubble.active {
-  background: #FFF0A3;
-  border-color: var(--sprout-green);
-  transform: scale(1.12);
-  box-shadow: 0 0 0 10px rgba(76, 175, 80, 0.24), 0 10px 20px rgba(76, 175, 80, 0.22);
-}
-
-.stone-bubble.blended {
-  background: #E8F5E9;
-  border-color: var(--sprout-green);
-  animation: blendHop 0.55s ease;
-}
-
-.slider-board.completed .bubbles-connector {
-  opacity: 0;
-  transition: opacity 0.2s ease;
-}
-
-.slider-board.completed .bubbles-row {
-  gap: 8px;
-  justify-content: center;
-}
-
-.slider-board.completed .stone-bubble {
-  transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-/* Draggable Track */
-.drag-track-area {
-  position: relative;
-  height: 112px;
-  display: flex;
-  align-items: center;
-  touch-action: none;
-  cursor: pointer;
-}
-
-.drag-track-rail {
-  position: relative;
-  width: 100%;
-  height: 36px;
-  border-radius: 999px;
-  background: #E5F0E3;
-  border: 4px solid #C6DEC5;
-  overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.drag-track-progress {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 0%;
-  background: linear-gradient(90deg, var(--sprout-green) 0%, var(--sunlit-yellow) 100%);
-  border-radius: 999px;
-}
-
-.track-chevrons {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  gap: 26px;
-  opacity: 0.45;
-  pointer-events: none;
-}
-
-.track-chevron {
-  width: 18px;
-  height: 18px;
-  border-right: 5px solid var(--soil-brown);
-  border-top: 5px solid var(--soil-brown);
-  transform: rotate(45deg);
-  animation: chevronPulse 1.6s ease-in-out infinite;
-}
-
-.track-chevron:nth-child(2) { animation-delay: 0.2s; }
-.track-chevron:nth-child(3) { animation-delay: 0.4s; }
-.track-chevron:nth-child(4) { animation-delay: 0.6s; }
-
-.drag-bug {
-  position: absolute;
-  left: 0;
-  top: 50%;
-  width: 102px;
-  height: 102px;
-  transform: translate(0, -50%);
-  border-radius: 50%;
-  background: #FFFFFF;
-  border: 5px solid var(--berry-coral);
-  box-shadow: 0 10px 22px rgba(92, 64, 51, 0.22);
-  display: grid;
-  place-items: center;
-  touch-action: none;
-  cursor: grab;
-  z-index: 3;
-  will-change: transform;
-}
-
-.drag-bug.bee-theme {
-  border-color: var(--sunlit-yellow);
-}
-
-.drag-bug.dragging {
-  cursor: grabbing;
-  box-shadow: 0 14px 28px rgba(92, 64, 51, 0.28);
-}
-
-.drag-bug svg {
-  width: 74px;
-  height: 74px;
-  pointer-events: none;
-}
-
-.drag-bug.idle-wiggle svg {
-  animation: bugWiggle 2.2s ease-in-out infinite;
-}
 
 /* Celebration Layer (Bloom Banner) */
 .celebration-layer {
@@ -1977,21 +1740,6 @@ a:focus-visible {
   100% { transform: scale(0.6) rotate(90deg); opacity: 0; }
 }
 
-@keyframes blendHop {
-  0%, 100% { transform: translateY(0) scale(1); }
-  45% { transform: translateY(-14px) scale(1.08); }
-}
-
-@keyframes chevronPulse {
-  0%, 100% { opacity: 0.25; transform: rotate(45deg) translate(0, 0); }
-  50% { opacity: 0.85; transform: rotate(45deg) translate(2px, -2px); }
-}
-
-@keyframes bugWiggle {
-  0%, 100% { transform: rotate(-6deg); }
-  50% { transform: rotate(6deg); }
-}
-
 @keyframes bloomToastPop {
   0% { transform: scale(0.55); opacity: 0; }
   22% { transform: scale(1.12); opacity: 1; }
@@ -2058,19 +1806,6 @@ a:focus-visible {
     padding: 14px;
   }
 
-  .stone-bubble {
-    min-width: 96px;
-    min-height: 96px;
-    width: 104px;
-    height: 104px;
-    font-size: 3.4rem;
-  }
-
-  .drag-bug {
-    width: 96px;
-    height: 96px;
-  }
-
   .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2113,14 +1848,6 @@ a:focus-visible {
     justify-self: center;
   }
 
-  .slider-board {
-    padding: 22px 14px;
-  }
-
-  .bubbles-row {
-    padding: 0 2px;
-  }
-
   .garden-pot-slot {
     width: 70px;
     min-height: 102px;
@@ -2135,22 +1862,13 @@ a:focus-visible {
     width: 60px;
     height: 30px;
   }
-
-  .slider-picture-reveal {
-    left: auto;
-    right: 6px;
-    width: 88px;
-    height: 88px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .cloud,
   .sun-btn,
   .garden-pot-slot.flower-sway .pot-plant svg,
-  .speaker-btn::after,
-  .track-chevron,
-  .drag-bug.idle-wiggle svg {
+  .speaker-btn::after {
     animation: none !important;
   }
 }
