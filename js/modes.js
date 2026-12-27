@@ -11,6 +11,54 @@ function pickRandom(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
+/**
+ * Select distractors that share the same letters in 2 of 3 positions (minimal pairs),
+ * preferring distractors that differ at different positions so the learner must attend
+ * to every sound in the word. Falls back cleanly to 1-match, then 0-match words.
+ */
+export function pickSimilarWordDistractors(target, pool, count = 2) {
+  const candidates = pool.filter((w) => w.id !== target.id);
+  const scored = candidates.map((w) => {
+    let matches = 0;
+    let diffPos = -1;
+    const len = Math.min(target.letters.length, w.letters.length);
+    for (let i = 0; i < len; i += 1) {
+      if (target.letters[i] === w.letters[i]) {
+        matches += 1;
+      } else {
+        diffPos = i;
+      }
+    }
+    const isMinimalPair =
+      target.letters.length === w.letters.length && matches === target.letters.length - 1;
+    return { word: w, matches, diffPos, isMinimalPair };
+  });
+
+  const minimal = shuffle(scored.filter((s) => s.isMinimalPair));
+  const oneMatch = shuffle(scored.filter((s) => !s.isMinimalPair && s.matches >= 1));
+  const rest = shuffle(scored.filter((s) => !s.isMinimalPair && s.matches === 0));
+
+  const picked = [];
+  const usedDiffPos = new Set();
+
+  // First pass: minimal pairs with distinct differing letter positions
+  for (const item of minimal) {
+    if (picked.length >= count) break;
+    if (usedDiffPos.has(item.diffPos)) continue;
+    picked.push(item.word);
+    usedDiffPos.add(item.diffPos);
+  }
+
+  // Second pass: remaining minimal pairs, then 1-match, then any others
+  for (const item of [...minimal, ...oneMatch, ...rest]) {
+    if (picked.length >= count) break;
+    if (picked.some((w) => w.id === item.word.id)) continue;
+    picked.push(item.word);
+  }
+
+  return picked;
+}
+
 function renderSparkleBurst() {
   const stars = Array.from({ length: 5 }, (_, idx) => {
     const fill = idx % 2 === 0 ? "#F4C430" : "#5DA9E9";
@@ -554,15 +602,17 @@ export function startOralBlend(container, ctx) {
     const target = pickRandom(candidates.length ? candidates : targetPool);
     lastTargetId = target.id;
 
-    // Prefer distractors from active groups, then fill from all oral words so there are always 3
-    const distractorPool = shuffle(
-      activeWords.filter((w) => w.id !== target.id)
+    // Prefer minimal-pair distractors from active words, then fill from all oral words
+    const activeCandidates = activeWords.filter((w) => w.id !== target.id);
+    const activeSimilar = pickSimilarWordDistractors(target, activeCandidates, 2);
+    const fallbackPool = allOral.filter(
+      (w) => w.id !== target.id && !activeSimilar.some((d) => d.id === w.id)
     );
-    const fallbackPool = shuffle(
-      allOral.filter((w) => w.id !== target.id && !distractorPool.some((d) => d.id === w.id))
-    );
-    const combined = [...distractorPool, ...fallbackPool];
-    const cards = shuffle([target, ...combined.slice(0, 2)]);
+    const extra =
+      activeSimilar.length < 2
+        ? pickSimilarWordDistractors(target, fallbackPool, 2 - activeSimilar.length)
+        : [];
+    const cards = shuffle([target, ...activeSimilar, ...extra]);
 
     return { target, cards };
   }
@@ -695,12 +745,16 @@ export function startWordMatch(container, ctx) {
     const target = pickRandom(candidates.length ? candidates : targetPool);
     lastTargetId = target.id;
 
-    const distractorPool = shuffle(activeWords.filter((w) => w.id !== target.id));
-    const fallbackPool = shuffle(
-      allOral.filter((w) => w.id !== target.id && !distractorPool.some((d) => d.id === w.id))
+    const activeCandidates = activeWords.filter((w) => w.id !== target.id);
+    const activeSimilar = pickSimilarWordDistractors(target, activeCandidates, 2);
+    const fallbackPool = allOral.filter(
+      (w) => w.id !== target.id && !activeSimilar.some((d) => d.id === w.id)
     );
-    const combined = [...distractorPool, ...fallbackPool];
-    const cards = shuffle([target, ...combined.slice(0, 2)]);
+    const extra =
+      activeSimilar.length < 2
+        ? pickSimilarWordDistractors(target, fallbackPool, 2 - activeSimilar.length)
+        : [];
+    const cards = shuffle([target, ...activeSimilar, ...extra]);
 
     return { target, cards };
   }

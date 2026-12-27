@@ -1,5 +1,5 @@
 /* Sound Sprout — Offline-First Service Worker */
-const CACHE_NAME = "sound-sprout-v1";
+const CACHE_NAME = "sound-sprout-v2";
 
 const PRECACHE_ASSETS = [
   "./",
