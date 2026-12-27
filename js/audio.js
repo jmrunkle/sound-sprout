@@ -146,7 +146,7 @@ function wait(ms, playbackId) {
   });
 }
 
-function speakTts(text, rate, playbackId) {
+function speakTts(text, rate, playbackId, timeoutMs = AUDIO_TIMEOUT_MS) {
   return new Promise((resolve) => {
     const cleaned = String(text || "").trim();
     if (muted || !cleaned || !hasSpeech() || playbackId !== activePlaybackId) {
@@ -163,7 +163,7 @@ function speakTts(text, rate, playbackId) {
       resolve(ok);
     };
 
-    const timer = setTimeout(() => finish(true), AUDIO_TIMEOUT_MS);
+    const timer = setTimeout(() => finish(true), timeoutMs);
 
     try {
       const utter = new SpeechSynthesisUtterance(cleaned);
@@ -248,13 +248,45 @@ async function playPhonemeInternal(phonemeId, ttsFallback, rate, playbackId) {
   }
 }
 
-async function playPromptInternal(promptId, ttsText, rate, playbackId) {
+async function playPromptInternal(promptId, ttsText, rate, playbackId, timeoutMs = AUDIO_TIMEOUT_MS) {
   if (muted || playbackId !== activePlaybackId) return;
   const url = `audio/prompts/${promptId}.mp3`;
   const played = await playMp3(url, playbackId);
   if (!played && playbackId === activePlaybackId && !muted) {
-    await speakTts(ttsText || promptId, rate, playbackId);
+    await speakTts(ttsText || promptId, rate, playbackId, timeoutMs);
   }
+}
+
+async function playWrongLetterCoaching(wrongSound, targetSound, opts = {}) {
+  unlock();
+  stopAll();
+  const playbackId = activePlaybackId;
+  const pauseMs = opts.pauseMs ?? 1200;
+  const onTargetStart = opts.onTargetStart;
+
+  if (muted || playbackId !== activePlaybackId) return;
+  await playPromptInternal("nice_try_that_letter", "Nice try! That letter makes the sound", 0.94, playbackId, 5500);
+  if (muted || playbackId !== activePlaybackId) return;
+  await wait(150, playbackId);
+  if (muted || playbackId !== activePlaybackId) return;
+  await playPhonemeInternal(wrongSound.phonemeId, wrongSound.tts, 0.85, playbackId);
+  if (muted || playbackId !== activePlaybackId) return;
+  await wait(pauseMs, playbackId);
+  if (muted || playbackId !== activePlaybackId) return;
+
+  if (typeof onTargetStart === "function") {
+    try {
+      onTargetStart();
+    } catch {
+      // Never block coaching audio if UI callback throws.
+    }
+  }
+
+  await playPromptInternal("which_letter_makes", "Which letter makes the sound", 0.94, playbackId, 5500);
+  if (muted || playbackId !== activePlaybackId) return;
+  await wait(150, playbackId);
+  if (muted || playbackId !== activePlaybackId) return;
+  await playPhonemeInternal(targetSound.phonemeId, targetSound.tts, 0.85, playbackId);
 }
 
 async function playPhoneme(phonemeId, ttsFallback, opts = {}) {
@@ -431,6 +463,7 @@ export const AudioEngine = {
   playPrompt,
   playWord,
   playPhonemeSequence,
+  playWrongLetterCoaching,
   playSfx,
   setMuted,
   setSfxEnabled,

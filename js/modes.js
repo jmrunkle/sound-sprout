@@ -381,9 +381,13 @@ export function startSoundHunt(container, ctx) {
         if (picked.id === target.id) {
           handleCorrect(target, drillForm, "p2l", btn, streakWrap, roundHadMiss);
         } else {
-          ctx.audio.playPhoneme(picked.phonemeId, picked.tts);
+          ctx.audio.playWrongLetterCoaching(picked, target, {
+            pauseMs: 1200,
+            onTargetStart: () => {
+              if (!disposed && !locked) nudgeSpeaker();
+            }
+          });
           btn.classList.add("soft-dim");
-          nudgeSpeaker();
 
           if (!roundHadMiss) {
             roundHadMiss = true;
@@ -393,8 +397,8 @@ export function startSoundHunt(container, ctx) {
           }
 
           setTimeout(() => {
-            if (!disposed) btn.classList.remove("soft-dim");
-          }, 900);
+            if (!disposed && !locked) btn.classList.remove("soft-dim");
+          }, 1800);
         }
       });
     });
