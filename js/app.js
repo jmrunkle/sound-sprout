@@ -190,7 +190,7 @@ function renderModeTileSvg(mode) {
   if (mode === "hunt") {
     return `<svg viewBox="0 0 180 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <rect x="12" y="22" width="96" height="96" rx="22" fill="#FFFFFF" stroke="#5DA9E9" stroke-width="6"/>
-      <text x="60" y="88" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="48" font-weight="700" fill="#5C4033">M m</text>
+      <text x="60" y="88" text-anchor="middle" font-family="'KG Primary Penmanship', Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="48" font-weight="700" fill="#5C4033">M m</text>
       <circle cx="136" cy="68" r="30" fill="#5DA9E9" stroke="#FFFFFF" stroke-width="5"/>
       <path d="M123 62 H130 L138 54 V82 L130 74 H123 Z" fill="#FFFFFF"/>
       <path d="M144 61 Q150 68 144 75" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"/>
@@ -227,7 +227,7 @@ function renderModeTileSvg(mode) {
     <path d="M39 74 Q44 79 49 74" fill="none" stroke="#5C4033" stroke-width="2" stroke-linecap="round"/>
     <path d="M81 70 H92 M87 64 L93 70 L87 76" fill="none" stroke="#5C4033" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
     <rect x="98" y="38" width="72" height="64" rx="18" fill="#FFFFFF" stroke="#E57373" stroke-width="5"/>
-    <text x="134" y="81" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="30" font-weight="700" fill="#5C4033">sun</text>
+    <text x="134" y="81" text-anchor="middle" font-family="'KG Primary Penmanship', Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="30" font-weight="700" fill="#5C4033">sun</text>
   </svg>`;
 }
 
@@ -459,7 +459,7 @@ function renderPotSvg(label = "", isUnlocked = false) {
   const bodyFill = isUnlocked ? "#C56F4B" : "#B7927C";
   const soilFill = isUnlocked ? "#5C4033" : "#7D5A4A";
   const textHtml = label
-    ? `<text x="40" y="30" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="16" font-weight="700" fill="#FFFDF6">${label}</text>`
+    ? `<text x="40" y="30" text-anchor="middle" font-family="'KG Primary Penmanship', Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="16" font-weight="700" fill="#FFFDF6">${label}</text>`
     : "";
   return `<svg viewBox="0 0 80 40" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
     <ellipse cx="40" cy="8" rx="30" ry="5" fill="${soilFill}" />

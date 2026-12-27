@@ -1,5 +1,5 @@
 /* Sound Sprout — Offline-First Service Worker */
-const CACHE_NAME = "sound-sprout-v2";
+const CACHE_NAME = "sound-sprout-v3";
 
 const PRECACHE_ASSETS = [
   "./",
@@ -8,6 +8,7 @@ const PRECACHE_ASSETS = [
   "./favicon.svg",
   "./css/styles.css",
   "./data/sounds.json",
+  "./fonts/KGPrimaryPenmanship.ttf",
   "./js/app.js",
   "./js/audio.js",
   "./js/flowers.js",
@@ -136,10 +137,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Cache-first for static binary assets (phoneme MP3s & icons), with Range support for audio.
+  // Cache-first for static binary assets (phoneme MP3s, icons, & fonts), with Range support for audio.
   const isAudioPhoneme = url.pathname.includes("/audio/phonemes/");
-  const isIcon = url.pathname.includes("/icons/") || url.pathname.endsWith("/favicon.svg");
-  if (isAudioPhoneme || isIcon) {
+  const isStaticAsset =
+    url.pathname.includes("/icons/") ||
+    url.pathname.includes("/fonts/") ||
+    url.pathname.endsWith("/favicon.svg");
+  if (isAudioPhoneme || isStaticAsset) {
     event.respondWith(
       caches.open(CACHE_NAME).then(async (cache) => {
         const cached = await cache.match(request, { ignoreSearch: true });

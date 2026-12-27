@@ -2009,7 +2009,7 @@
         "group4"
       ],
       "oralBlend": true,
-      "svg": "<svg viewBox=\"0 0 120 120\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"60\" cy=\"60\" r=\"46\" fill=\"#4CAF50\" stroke=\"#5C4033\" stroke-width=\"4\"/><text x=\"60\" y=\"81\" text-anchor=\"middle\" font-family=\"Andika, Century Gothic, Trebuchet MS, sans-serif\" font-size=\"64\" font-weight=\"700\" fill=\"#FFFFFF\">6</text></svg>"
+      "svg": "<svg viewBox=\"0 0 120 120\" xmlns=\"http://www.w3.org/2000/svg\"><circle cx=\"60\" cy=\"60\" r=\"46\" fill=\"#4CAF50\" stroke=\"#5C4033\" stroke-width=\"4\"/><text x=\"60\" y=\"81\" text-anchor=\"middle\" font-family=\"'KG Primary Penmanship', Andika, Century Gothic, Trebuchet MS, sans-serif\" font-size=\"64\" font-weight=\"700\" fill=\"#FFFFFF\">6</text></svg>"
     },
     {
       "id": "yak",
