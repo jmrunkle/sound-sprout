@@ -103,7 +103,11 @@ export function formatRevealedPhonemeLetters(phonemeId, allSounds, drillForm = "
  * Same-phoneme letters (like c and k, both phonemeId "k") are always excluded.
  */
 export const CONFUSABLE_PHONEME_PAIRS = [
-  ["m", "n"]
+  ["m", "n"],
+  ["f", "v"],
+  ["p", "b"],
+  ["t", "d"],
+  ["short_i", "short_e"]
 ];
 
 export function arePhonemesConfusable(phonemeA, phonemeB) {
