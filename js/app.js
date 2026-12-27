@@ -1,5 +1,5 @@
 import { AudioEngine } from "./audio.js";
-import { startSoundHunt, startOralBlend } from "./modes.js";
+import { startSoundHunt, startOralBlend, startWordMatch } from "./modes.js";
 import { getFlowerMeta, renderFlowerSvg } from "./flowers.js";
 import * as Mastery from "./mastery.js";
 
@@ -19,7 +19,7 @@ function createDefaultState() {
     stats: {
       huntCorrect: 0,
       blendCorrect: 0,
-      sliderCorrect: 0,
+      wordMatchCorrect: 0,
       soundCounts: {}
     },
     settings: {
@@ -63,7 +63,7 @@ function loadState() {
       stats: {
         huntCorrect: Number(parsed.stats?.huntCorrect) || 0,
         blendCorrect: Number(parsed.stats?.blendCorrect) || 0,
-        sliderCorrect: Number(parsed.stats?.sliderCorrect) || 0,
+        wordMatchCorrect: Number(parsed.stats?.wordMatchCorrect) || 0,
         soundCounts:
           parsed.stats?.soundCounts && typeof parsed.stats.soundCounts === "object"
             ? parsed.stats.soundCounts
@@ -212,7 +212,23 @@ function renderModeTileSvg(mode) {
       <polygon points="134,75 142,75 138,79" fill="#E57373"/>
     </svg>`;
   }
-  return "";
+  // Word Match: cute smiling sun picture flowing into lowercase word card "sun"
+  return `<svg viewBox="0 0 180 140" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <rect x="12" y="22" width="64" height="96" rx="18" fill="#FFFFFF" stroke="#E57373" stroke-width="5"/>
+    <g stroke="#F4C430" stroke-width="3.6" stroke-linecap="round">
+      <line x1="44" y1="44" x2="44" y2="50"/>
+      <line x1="44" y1="90" x2="44" y2="96"/>
+      <line x1="20" y1="70" x2="26" y2="70"/>
+      <line x1="62" y1="70" x2="68" y2="70"/>
+    </g>
+    <circle cx="44" cy="70" r="15" fill="#F4C430" stroke="#5C4033" stroke-width="2.4"/>
+    <circle cx="39" cy="67" r="1.9" fill="#5C4033"/>
+    <circle cx="49" cy="67" r="1.9" fill="#5C4033"/>
+    <path d="M39 74 Q44 79 49 74" fill="none" stroke="#5C4033" stroke-width="2" stroke-linecap="round"/>
+    <path d="M81 70 H92 M87 64 L93 70 L87 76" fill="none" stroke="#5C4033" stroke-width="3.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="98" y="38" width="72" height="64" rx="18" fill="#FFFFFF" stroke="#E57373" stroke-width="5"/>
+    <text x="134" y="81" text-anchor="middle" font-family="Andika, Century Gothic, Trebuchet MS, sans-serif" font-size="30" font-weight="700" fill="#5C4033">sun</text>
+  </svg>`;
 }
 
 /* App State */
@@ -415,7 +431,7 @@ function awardGrowth(modeKey, itemKey, opts = {}) {
   const { suppressBloomToast = false } = opts;
   if (modeKey === "hunt") state.stats.huntCorrect += 1;
   if (modeKey === "blend") state.stats.blendCorrect += 1;
-  if (modeKey === "slider") state.stats.sliderCorrect += 1;
+  if (modeKey === "wordmatch") state.stats.wordMatchCorrect += 1;
   if (itemKey) {
     state.stats.soundCounts[itemKey] = (state.stats.soundCounts[itemKey] || 0) + 1;
   }
@@ -499,12 +515,15 @@ function renderHub() {
 
   stage.innerHTML = `
     <div class="hub-view">
-      <div class="mode-tiles mode-tiles-2">
+      <div class="mode-tiles">
         <button type="button" class="mode-tile tile-hunt" data-mode="hunt" aria-label="Sound Hunt">
           ${renderModeTileSvg("hunt")}
         </button>
         <button type="button" class="mode-tile tile-blend" data-mode="blend" aria-label="Oral Blend">
           ${renderModeTileSvg("blend")}
+        </button>
+        <button type="button" class="mode-tile tile-wordmatch" data-mode="wordmatch" aria-label="Word Match">
+          ${renderModeTileSvg("wordmatch")}
         </button>
       </div>
 
@@ -581,6 +600,8 @@ function navigate(view) {
     activeCleanup = startSoundHunt(stage, createModeContext());
   } else if (view === "blend") {
     activeCleanup = startOralBlend(stage, createModeContext());
+  } else if (view === "wordmatch") {
+    activeCleanup = startWordMatch(stage, createModeContext());
   }
 }
 
@@ -621,7 +642,7 @@ function renderParentModal() {
       <div class="stat-label">Last 10</div>
     </div>
     <div class="stat-box">
-      <div class="stat-num">${state.stats.blendCorrect}</div>
+      <div class="stat-num">${state.stats.blendCorrect + state.stats.wordMatchCorrect}</div>
       <div class="stat-label">Words</div>
     </div>
   `;

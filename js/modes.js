@@ -667,3 +667,141 @@ export function startOralBlend(container, ctx) {
     ctx.audio.stopAll();
   };
 }
+
+/**
+ * Mode 3: Word Match (Picture + Spoken Word -> Select Spelling)
+ * Inverse of Oral Blend: shows the picture and speaks the word;
+ * child selects the matching lowercase CVC spelling card.
+ */
+export function startWordMatch(container, ctx) {
+  let disposed = false;
+  let lastTargetId = null;
+  let roundTimer = null;
+  let locked = false;
+
+  const schedule = (fn, ms) => {
+    clearTimeout(roundTimer);
+    roundTimer = setTimeout(() => {
+      if (!disposed) fn();
+    }, ms);
+  };
+
+  function pickRound() {
+    const activeWords = ctx.getActiveOralWords();
+    const allOral = ctx.allWords.filter((w) => w.oralBlend && w.svg);
+    const targetPool = activeWords.length ? activeWords : allOral;
+
+    const candidates = targetPool.filter((w) => w.id !== lastTargetId);
+    const target = pickRandom(candidates.length ? candidates : targetPool);
+    lastTargetId = target.id;
+
+    const distractorPool = shuffle(activeWords.filter((w) => w.id !== target.id));
+    const fallbackPool = shuffle(
+      allOral.filter((w) => w.id !== target.id && !distractorPool.some((d) => d.id === w.id))
+    );
+    const combined = [...distractorPool, ...fallbackPool];
+    const cards = shuffle([target, ...combined.slice(0, 2)]);
+
+    return { target, cards };
+  }
+
+  function renderRound() {
+    if (disposed) return;
+    locked = false;
+    const { target, cards } = pickRound();
+
+    container.innerHTML = `
+      <div class="play-view wordmatch-view">
+        <div class="wordmatch-prompt-row">
+          <button
+            type="button"
+            class="wordmatch-picture-card"
+            id="wordMatchPicture"
+            aria-label="${target.word}"
+          >${target.svg}</button>
+          <button
+            type="button"
+            class="speaker-btn wordmatch-speaker"
+            id="wordMatchSpeaker"
+            aria-label="Play word"
+          >${ctx.svgs.speaker()}</button>
+        </div>
+        <div class="cards-grid count-3" id="wordMatchCards">
+          ${cards
+            .map(
+              (card) => `
+              <button
+                type="button"
+                class="choice-card word-card"
+                data-word-id="${card.id}"
+                aria-label="${card.word}"
+              >${card.word}</button>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+
+    const pictureBtn = container.querySelector("#wordMatchPicture");
+    const speakerBtn = container.querySelector("#wordMatchSpeaker");
+
+    const nudgeSpeaker = () => {
+      speakerBtn.classList.remove("nudge");
+      void speakerBtn.offsetWidth;
+      speakerBtn.classList.add("nudge");
+    };
+
+    const playTargetWord = () => {
+      ctx.audio.playWord(target.word);
+    };
+
+    pictureBtn.addEventListener("click", () => {
+      if (locked) return;
+      nudgeSpeaker();
+      playTargetWord();
+    });
+
+    speakerBtn.addEventListener("click", () => {
+      if (locked) return;
+      nudgeSpeaker();
+      playTargetWord();
+    });
+
+    container.querySelectorAll(".word-card").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (locked) return;
+        const wordId = btn.dataset.wordId;
+        const picked = cards.find((c) => c.id === wordId);
+        if (!picked) return;
+
+        if (picked.id === target.id) {
+          locked = true;
+          btn.classList.add("celebrate");
+          btn.insertAdjacentHTML("beforeend", renderSparkleBurst());
+          pictureBtn.classList.add("celebrate");
+          ctx.audio.playSfx("bloom");
+          ctx.audio.playWord(target.word);
+          ctx.awardGrowth("wordmatch", target.word);
+          schedule(renderRound, 1850);
+        } else {
+          ctx.audio.playWord(picked.word);
+          btn.classList.add("soft-dim");
+          nudgeSpeaker();
+          setTimeout(() => {
+            if (!disposed) btn.classList.remove("soft-dim");
+          }, 900);
+        }
+      });
+    });
+
+    playTargetWord();
+  }
+
+  renderRound();
+
+  return () => {
+    disposed = true;
+    clearTimeout(roundTimer);
+    ctx.audio.stopAll();
+  };
+}
