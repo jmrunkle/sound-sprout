@@ -69,6 +69,34 @@ function renderSparkleBurst() {
   return `<div class="sparkle-burst" aria-hidden="true">${stars}</div>`;
 }
 
+/**
+ * Format the matching letter(s) for a phoneme ID in the given drill form.
+ * Returns multiple matches when letters share a phoneme (e.g. c / k for "k").
+ */
+export function formatRevealedPhonemeLetters(phonemeId, allSounds, drillForm = "lower") {
+  const matches = allSounds.filter((s) => s.phonemeId === phonemeId);
+  const items = matches.length ? matches : [];
+
+  const parts = items.map((s) => {
+    if (drillForm === "paired") {
+      return `<span class="revealed-pair"><span class="glyph-upper">${s.upper}</span><span class="glyph-lower">${s.lower}</span></span>`;
+    }
+    const glyph = drillForm === "upper" ? s.upper : s.lower;
+    return `<span class="revealed-single">${glyph}</span>`;
+  });
+
+  const label = items
+    .map((s) => (drillForm === "paired" ? `${s.upper} ${s.lower}` : drillForm === "upper" ? s.upper : s.lower))
+    .join(" / ");
+
+  return {
+    html: parts.join('<span class="revealed-sep">/</span>'),
+    isMulti: items.length > 1,
+    isPaired: drillForm === "paired",
+    label
+  };
+}
+
 function renderWateringOverlay(wateringCanSvg) {
   return `
     <div class="water-splash-fx" aria-hidden="true">${wateringCanSvg}</div>
@@ -536,8 +564,23 @@ export function startSoundHunt(container, ctx) {
         } else {
           ctx.audio.playPhoneme(picked.phonemeId, picked.tts);
           const col = box.closest(".sound-choice-col");
-          box.classList.add("soft-dim");
-          if (col) col.classList.add("soft-dim");
+          const dotsEl = box.querySelector(".sound-box-dots");
+          const revealed = formatRevealedPhonemeLetters(picked.phonemeId, ctx.allSounds, drillForm);
+          if (dotsEl) {
+            const cls = [
+              "sound-box-revealed",
+              revealed.isMulti ? "is-multi" : "",
+              revealed.isPaired ? "is-paired" : ""
+            ]
+              .filter(Boolean)
+              .join(" ");
+            dotsEl.outerHTML = `<span class="${cls}">${revealed.html}</span>`;
+          }
+          box.classList.add("is-revealed", "soft-dim");
+          if (revealed.label) {
+            box.setAttribute("aria-label", revealed.label);
+          }
+          if (col) col.classList.add("is-revealed-col");
           nudgeReplay();
 
           if (!roundHadMiss) {
@@ -546,13 +589,6 @@ export function startSoundHunt(container, ctx) {
             currentProgress = nextProg;
             streakWrap.innerHTML = renderStreakIndicator(drillForm, "l2p", currentProgress);
           }
-
-          setTimeout(() => {
-            if (!disposed) {
-              box.classList.remove("soft-dim");
-              if (col) col.classList.remove("soft-dim");
-            }
-          }, 900);
         }
       });
     });

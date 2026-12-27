@@ -956,6 +956,57 @@ a:focus-visible {
   transform: scale(0.93);
 }
 
+.sound-choice-box.is-revealed {
+  opacity: 0.78;
+  border-color: #CBD5CC;
+  background: #F7FAF6;
+  color: var(--soil-brown);
+}
+
+.sound-choice-col.is-revealed-col .sound-listen-btn {
+  opacity: 0.92;
+}
+
+.sound-box-revealed {
+  font-family: var(--letter-font);
+  font-weight: 700;
+  font-size: clamp(3.2rem, 7vw, 4.6rem);
+  line-height: 1.05;
+  color: var(--soil-brown);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 0.14em;
+}
+
+.sound-box-revealed.is-paired,
+.sound-box-revealed.is-multi {
+  font-size: clamp(2.3rem, 5vw, 3.3rem);
+}
+
+.sound-box-revealed.is-multi.is-paired {
+  font-size: clamp(1.75rem, 3.6vw, 2.45rem);
+  flex-wrap: wrap;
+  row-gap: 0.08em;
+}
+
+.revealed-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12em;
+}
+
+.revealed-sep {
+  opacity: 0.55;
+  font-weight: 600;
+  padding: 0 0.05em;
+}
+
+.sound-box-revealed .glyph-upper {
+  color: #3D5A80;
+}
+
 .picture-card {
   min-height: 210px;
   border-color: var(--sunlit-soft);
