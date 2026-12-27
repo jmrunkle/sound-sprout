@@ -97,6 +97,45 @@ export function formatRevealedPhonemeLetters(phonemeId, allSounds, drillForm = "
   };
 }
 
+/**
+ * Phoneme pairs that are too acoustically similar to appear together in the
+ * same Sound Hunt (p2l) or Sound Match (l2p) exercise.
+ * Same-phoneme letters (like c and k, both phonemeId "k") are always excluded.
+ */
+export const CONFUSABLE_PHONEME_PAIRS = [
+  ["m", "n"]
+];
+
+export function arePhonemesConfusable(phonemeA, phonemeB) {
+  if (phonemeA === phonemeB) return true;
+  return CONFUSABLE_PHONEME_PAIRS.some(
+    ([a, b]) => (phonemeA === a && phonemeB === b) || (phonemeA === b && phonemeB === a)
+  );
+}
+
+export function pickSoundHuntCards(target, introducedPool, allSounds, desiredCount) {
+  const chosen = [target];
+  const conflictsWithChosen = (candidate) =>
+    chosen.some((existing) => arePhonemesConfusable(existing.phonemeId, candidate.phonemeId));
+
+  for (const item of shuffle(introducedPool)) {
+    if (chosen.length >= desiredCount) break;
+    if (conflictsWithChosen(item)) continue;
+    chosen.push(item);
+  }
+
+  // Safety fallback if < 2 non-confusable introduced options exist (e.g. only m+n or c+k)
+  if (chosen.length < 2) {
+    for (const item of allSounds) {
+      if (item.id === target.id || conflictsWithChosen(item)) continue;
+      chosen.push(item);
+      break;
+    }
+  }
+
+  return shuffle(chosen);
+}
+
 function renderWateringOverlay(wateringCanSvg) {
   return `
     <div class="water-splash-fx" aria-hidden="true">${wateringCanSvg}</div>
@@ -156,30 +195,10 @@ export function startSoundHunt(container, ctx) {
       return ctx.mastery.getLetterProgress(masteryMap, s.id).mastered;
     });
 
-    const uniquePhonemes = new Set([target.phonemeId, ...introducedPool.map((s) => s.phonemeId)]);
-    const desiredCount = Math.min(ctx.getHuntChoices(), Math.max(2, uniquePhonemes.size));
+    const desiredCount = Math.max(2, ctx.getHuntChoices());
+    const cards = pickSoundHuntCards(target, introducedPool, ctx.allSounds, desiredCount);
 
-    const chosen = [target];
-    const usedPhonemes = new Set([target.phonemeId]);
-
-    for (const item of shuffle(introducedPool)) {
-      if (chosen.length >= desiredCount) break;
-      if (usedPhonemes.has(item.phonemeId)) continue;
-      chosen.push(item);
-      usedPhonemes.add(item.phonemeId);
-    }
-
-    // Safety fallback if < 2 unique introduced phonemes exist (e.g. only c + k)
-    if (chosen.length < 2) {
-      for (const item of ctx.allSounds) {
-        if (usedPhonemes.has(item.phonemeId)) continue;
-        chosen.push(item);
-        usedPhonemes.add(item.phonemeId);
-        break;
-      }
-    }
-
-    return { target, drillForm, drillDirection, progress, cards: shuffle(chosen) };
+    return { target, drillForm, drillDirection, progress, cards };
   }
 
   function formatCardContent(card, drillForm) {
