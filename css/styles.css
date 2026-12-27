@@ -756,6 +756,198 @@ a:focus-visible {
   border-color: #2979B8;
 }
 
+.hunt-streak-dual {
+  gap: 8px;
+}
+
+.streak-dir-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+}
+
+.streak-dir-group.is-active-dir {
+  opacity: 1;
+}
+
+.streak-dir-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--soil-brown);
+}
+
+.streak-dir-divider {
+  width: 2px;
+  height: 18px;
+  border-radius: 999px;
+  background: #CFDDCF;
+}
+
+/* Mode 1b: Sound Match (Letter -> 2-3 Sound Boxes) */
+.sound-match-view {
+  gap: 24px;
+}
+
+.sound-match-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.sound-match-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+}
+
+.target-letter-display {
+  min-width: 196px;
+  min-height: 136px;
+  padding: 14px 28px;
+  border-radius: var(--radius-lg);
+  background: var(--card-bg);
+  border: 6px solid var(--sky-blue);
+  box-shadow: var(--shadow-soft);
+  font-family: var(--letter-font);
+  font-weight: 700;
+  font-size: clamp(4.2rem, 8.5vw, 6rem);
+  line-height: 1;
+  color: var(--soil-brown);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2em;
+}
+
+.target-letter-display.form-paired {
+  font-size: clamp(3rem, 6.2vw, 4.4rem);
+}
+
+.target-letter-display.form-paired.is-digraph {
+  font-size: clamp(2.3rem, 4.6vw, 3.2rem);
+}
+
+.target-letter-display.is-digraph {
+  font-size: clamp(3.4rem, 6.8vw, 4.8rem);
+}
+
+.target-letter-display .glyph-upper {
+  color: #3D5A80;
+}
+
+.sound-match-replay {
+  min-width: 96px;
+  min-height: 96px;
+}
+
+.sound-match-replay svg {
+  width: 46px;
+  height: 46px;
+}
+
+.sound-match-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.sound-match-grid.count-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 580px;
+}
+
+.sound-choice-col {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  transition: opacity 0.28s ease;
+}
+
+.sound-choice-col.soft-dim {
+  opacity: 0.48;
+}
+
+.sound-choice-box {
+  position: relative;
+  min-height: 148px;
+  padding: 18px;
+  border-radius: var(--radius-lg);
+  border: 6px solid #D5E8D4;
+  background: var(--card-bg);
+  color: var(--soil-brown);
+  display: grid;
+  place-items: center;
+}
+
+.sound-choice-box.slot-0 {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFF8DE 100%);
+  border-color: #F4C430;
+  color: #8A6500;
+}
+
+.sound-choice-box.slot-1 {
+  background: linear-gradient(180deg, #FFFFFF 0%, #EAF5FE 100%);
+  border-color: #5DA9E9;
+  color: #1F68A8;
+}
+
+.sound-choice-box.slot-2 {
+  background: linear-gradient(180deg, #FFFFFF 0%, #FFF0F0 100%);
+  border-color: #E57373;
+  color: #A83E3E;
+}
+
+.sound-choice-box.is-playing {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 10px rgba(244, 196, 48, 0.34), var(--shadow-lift);
+}
+
+.sound-choice-box.is-playing .sound-box-dots {
+  animation: gentleBounce 0.6s ease infinite;
+}
+
+.sound-box-wave {
+  position: absolute;
+  inset: -6px;
+  border-radius: inherit;
+  border: 4px solid transparent;
+  pointer-events: none;
+}
+
+.sound-choice-box.is-playing .sound-box-wave {
+  border-color: currentColor;
+  opacity: 0.45;
+  animation: speakerPulse 1s ease-out infinite;
+}
+
+.sound-listen-btn {
+  min-height: 62px;
+  border-radius: 999px;
+  background: var(--sky-blue);
+  border: 4px solid #FFFFFF;
+  box-shadow: 0 6px 16px rgba(92, 64, 51, 0.14);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.sound-listen-btn:hover {
+  transform: translateY(-2px);
+}
+
+.sound-listen-btn:active {
+  transform: scale(0.93);
+}
+
 .picture-card {
   min-height: 210px;
   border-color: var(--sunlit-soft);
@@ -1903,6 +2095,18 @@ a:focus-visible {
   }
 
   .cards-grid .choice-card:nth-child(3) {
+    grid-column: 1 / -1;
+    max-width: 240px;
+    width: 100%;
+    justify-self: center;
+  }
+
+  .sound-match-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .sound-match-grid .sound-choice-col:nth-child(3) {
     grid-column: 1 / -1;
     max-width: 240px;
     width: 100%;

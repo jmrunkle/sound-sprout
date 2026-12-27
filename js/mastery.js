@@ -1,13 +1,19 @@
 /**
- * Sound Sprout — Adaptive Paired-to-Split Letter Mastery Engine
+ * Sound Sprout — Adaptive Bidirectional Paired-to-Split Letter Mastery Engine
  * Pure ES6 module with zero DOM dependencies.
  *
+ * Directions:
+ *   - "p2l": Phoneme -> Letter (hear a sound, pick the matching letter card)
+ *   - "l2p": Letter -> Phoneme (see a letter, pick the matching sound box)
+ *
  * Lifecycle:
- *   1. paired: Show Upper + Lower together ("M m"). 3 clean passes in a row -> split!
- *      (Any miss resets pairedStreak to 0.)
- *   2. split: Track Upper and Lower separately ("M" / "m").
- *      (Any miss resets only that form's streak to 0.)
- *      2 clean passes in a row on Lowercase unlocks whole-letter mastery + unique flower!
+ *   1. paired: Show Upper + Lower together ("M m").
+ *      3 clean passes in a row in EACH direction -> split!
+ *      (Any miss resets only that direction's paired streak.)
+ *   2. split: Track Upper and Lower separately, in EACH direction.
+ *      (Any miss resets only that (form, direction) streak.)
+ *      2 clean passes in a row on Lowercase in BOTH directions unlocks
+ *      whole-letter mastery + unique botanical flower!
  *   3. mastered: Flower stays permanently unlocked. Mixed review (~20%).
  *      If failed twice in a row, enters needsRelearning and returns to the
  *      in-progress set until passed twice in a row.
@@ -21,6 +27,7 @@
  *     in Toddlers Can Read progression order.
  */
 
+export const DIRECTIONS = ["p2l", "l2p"];
 export const PAIRED_TARGET = 3;
 export const SPLIT_TARGET = 2;
 export const RELEARN_TARGET = 2;
@@ -35,12 +42,19 @@ export const EXPAND_THRESHOLD = 0.6;
 export const SHRINK_THRESHOLD = 0.4;
 export const IN_PROGRESS_RATIO = 0.8;
 
+function clamp(value, max) {
+  return Math.max(0, Math.min(max, Number(value) || 0));
+}
+
 export function createLetterProgress() {
   return {
     phase: "paired", // "paired" | "split" | "mastered"
-    pairedStreak: 0,
-    upperStreak: 0,
-    lowerStreak: 0,
+    pairedStreakP2L: 0,
+    pairedStreakL2P: 0,
+    upperStreakP2L: 0,
+    upperStreakL2P: 0,
+    lowerStreakP2L: 0,
+    lowerStreakL2P: 0,
     upperMastered: false,
     lowerMastered: false,
     mastered: false,
@@ -63,16 +77,67 @@ export function normalizeLetterProgress(raw) {
       ? raw.phase
       : base.phase;
 
-  const pairedStreak = Math.max(0, Math.min(PAIRED_TARGET, Number(raw.pairedStreak) || 0));
-  const upperStreak = Math.max(0, Math.min(SPLIT_TARGET, Number(raw.upperStreak) || 0));
-  const lowerStreak = Math.max(0, Math.min(SPLIT_TARGET, Number(raw.lowerStreak) || 0));
-  const upperMastered = Boolean(raw.upperMastered || upperStreak >= SPLIT_TARGET);
-  const lowerMastered = Boolean(raw.lowerMastered || lowerStreak >= SPLIT_TARGET);
-  const mastered = Boolean(raw.mastered || phase === "mastered" || (phase === "split" && lowerMastered));
+  // Backward-compatible migration from single-direction v1 fields
+  const hasBidirectional =
+    raw.pairedStreakP2L !== undefined ||
+    raw.pairedStreakL2P !== undefined ||
+    raw.lowerStreakP2L !== undefined ||
+    raw.lowerStreakL2P !== undefined;
+
+  let pairedStreakP2L = clamp(
+    raw.pairedStreakP2L !== undefined ? raw.pairedStreakP2L : raw.pairedStreak,
+    PAIRED_TARGET
+  );
+  let pairedStreakL2P = clamp(raw.pairedStreakL2P, PAIRED_TARGET);
+
+  let upperStreakP2L = clamp(
+    raw.upperStreakP2L !== undefined ? raw.upperStreakP2L : raw.upperStreak,
+    SPLIT_TARGET
+  );
+  let upperStreakL2P = clamp(raw.upperStreakL2P, SPLIT_TARGET);
+
+  let lowerStreakP2L = clamp(
+    raw.lowerStreakP2L !== undefined ? raw.lowerStreakP2L : raw.lowerStreak,
+    SPLIT_TARGET
+  );
+  let lowerStreakL2P = clamp(raw.lowerStreakL2P, SPLIT_TARGET);
+
+  // Never revoke legacy mastered flowers
+  const legacyMastered = Boolean(raw.mastered || phase === "mastered");
+  if (legacyMastered && !hasBidirectional) {
+    pairedStreakP2L = PAIRED_TARGET;
+    pairedStreakL2P = PAIRED_TARGET;
+    lowerStreakP2L = SPLIT_TARGET;
+    lowerStreakL2P = SPLIT_TARGET;
+    if (raw.upperMastered) {
+      upperStreakP2L = SPLIT_TARGET;
+      upperStreakL2P = SPLIT_TARGET;
+    }
+  }
+
+  const upperMastered = Boolean(
+    (upperStreakP2L >= SPLIT_TARGET && upperStreakL2P >= SPLIT_TARGET) ||
+      (legacyMastered && !hasBidirectional && raw.upperMastered)
+  );
+  const lowerMastered = Boolean(
+    (lowerStreakP2L >= SPLIT_TARGET && lowerStreakL2P >= SPLIT_TARGET) ||
+      (legacyMastered && !hasBidirectional)
+  );
+  const mastered = Boolean(
+    legacyMastered || (phase === "split" && lowerMastered)
+  );
+
+  // If previously split under v1, preserve split phase with p2l progress migrated
+  const finalPhase = mastered ? "mastered" : phase;
+  if (finalPhase !== "paired") {
+    pairedStreakP2L = PAIRED_TARGET;
+    pairedStreakL2P = PAIRED_TARGET;
+  }
+
   const needsRelearning = mastered ? Boolean(raw.needsRelearning) : false;
   const consecutiveMisses = Math.max(0, Number(raw.consecutiveMisses) || 0);
   const relearnStreak = needsRelearning
-    ? Math.max(0, Math.min(RELEARN_TARGET, Number(raw.relearnStreak) || 0))
+    ? clamp(raw.relearnStreak, RELEARN_TARGET)
     : 0;
   const attempts = Math.max(0, Number(raw.attempts) || 0);
   const passes = Math.max(0, Math.min(attempts, Number(raw.passes) || 0));
@@ -81,10 +146,13 @@ export function normalizeLetterProgress(raw) {
     : [];
 
   return {
-    phase: mastered ? "mastered" : phase,
-    pairedStreak: phase === "paired" && !mastered ? pairedStreak : PAIRED_TARGET,
-    upperStreak,
-    lowerStreak,
+    phase: finalPhase,
+    pairedStreakP2L,
+    pairedStreakL2P,
+    upperStreakP2L,
+    upperStreakL2P,
+    lowerStreakP2L,
+    lowerStreakL2P,
     upperMastered,
     lowerMastered,
     mastered,
@@ -103,12 +171,13 @@ export function getLetterProgress(masteryMap, soundId) {
 }
 
 /**
- * Record a first-try attempt result for a letter in Sound Hunt.
+ * Record a first-try attempt result for a letter in Sound Hunt / Sound Match.
  * Returns { progress, event } where event is one of:
  *   "miss" | "paired_pass" | "split" | "split_pass" | "upper_done" |
  *   "mastered" | "review_pass" | "relearn_entered" | "relearn_pass" | "relearn_complete"
  */
-export function recordAttempt(rawProgress, form, passed, now = Date.now()) {
+export function recordAttempt(rawProgress, form, passed, now = Date.now(), direction = "p2l") {
+  const dir = direction === "l2p" ? "l2p" : "p2l";
   const prev = normalizeLetterProgress(rawProgress);
   const isPass = Boolean(passed);
   const next = {
@@ -120,16 +189,22 @@ export function recordAttempt(rawProgress, form, passed, now = Date.now()) {
 
   if (!isPass) {
     if (next.phase === "paired") {
-      next.pairedStreak = 0;
+      if (dir === "l2p") {
+        next.pairedStreakL2P = 0;
+      } else {
+        next.pairedStreakP2L = 0;
+      }
       next.consecutiveMisses += 1;
       return { progress: next, event: "miss" };
     }
 
     if (next.phase === "split") {
       if (form === "upper" && !next.upperMastered) {
-        next.upperStreak = 0;
+        if (dir === "l2p") next.upperStreakL2P = 0;
+        else next.upperStreakP2L = 0;
       } else if (form === "lower" && !next.lowerMastered) {
-        next.lowerStreak = 0;
+        if (dir === "l2p") next.lowerStreakL2P = 0;
+        else next.lowerStreakP2L = 0;
       }
       next.consecutiveMisses += 1;
       return { progress: next, event: "miss" };
@@ -155,11 +230,18 @@ export function recordAttempt(rawProgress, form, passed, now = Date.now()) {
   next.consecutiveMisses = 0;
 
   if (next.phase === "paired") {
-    next.pairedStreak = Math.min(PAIRED_TARGET, next.pairedStreak + 1);
-    if (next.pairedStreak >= PAIRED_TARGET) {
+    if (dir === "l2p") {
+      next.pairedStreakL2P = Math.min(PAIRED_TARGET, next.pairedStreakL2P + 1);
+    } else {
+      next.pairedStreakP2L = Math.min(PAIRED_TARGET, next.pairedStreakP2L + 1);
+    }
+
+    if (next.pairedStreakP2L >= PAIRED_TARGET && next.pairedStreakL2P >= PAIRED_TARGET) {
       next.phase = "split";
-      next.upperStreak = 0;
-      next.lowerStreak = 0;
+      next.upperStreakP2L = 0;
+      next.upperStreakL2P = 0;
+      next.lowerStreakP2L = 0;
+      next.lowerStreakL2P = 0;
       next.upperMastered = false;
       next.lowerMastered = false;
       return { progress: next, event: "split" };
@@ -170,8 +252,12 @@ export function recordAttempt(rawProgress, form, passed, now = Date.now()) {
   if (next.phase === "split") {
     if (form === "upper") {
       if (!next.upperMastered) {
-        next.upperStreak = Math.min(SPLIT_TARGET, next.upperStreak + 1);
-        if (next.upperStreak >= SPLIT_TARGET) {
+        if (dir === "l2p") {
+          next.upperStreakL2P = Math.min(SPLIT_TARGET, next.upperStreakL2P + 1);
+        } else {
+          next.upperStreakP2L = Math.min(SPLIT_TARGET, next.upperStreakP2L + 1);
+        }
+        if (next.upperStreakP2L >= SPLIT_TARGET && next.upperStreakL2P >= SPLIT_TARGET) {
           next.upperMastered = true;
           return { progress: next, event: "upper_done" };
         }
@@ -180,8 +266,12 @@ export function recordAttempt(rawProgress, form, passed, now = Date.now()) {
     }
 
     if (form === "lower") {
-      next.lowerStreak = Math.min(SPLIT_TARGET, next.lowerStreak + 1);
-      if (next.lowerStreak >= SPLIT_TARGET) {
+      if (dir === "l2p") {
+        next.lowerStreakL2P = Math.min(SPLIT_TARGET, next.lowerStreakL2P + 1);
+      } else {
+        next.lowerStreakP2L = Math.min(SPLIT_TARGET, next.lowerStreakP2L + 1);
+      }
+      if (next.lowerStreakP2L >= SPLIT_TARGET && next.lowerStreakL2P >= SPLIT_TARGET) {
         next.lowerMastered = true;
         next.mastered = true;
         next.phase = "mastered";
@@ -210,8 +300,12 @@ export function recordAttempt(rawProgress, form, passed, now = Date.now()) {
 
   // Normal mastered review: finish upper mastery silently if not done yet
   if (form === "upper" && !next.upperMastered) {
-    next.upperStreak = Math.min(SPLIT_TARGET, next.upperStreak + 1);
-    if (next.upperStreak >= SPLIT_TARGET) {
+    if (dir === "l2p") {
+      next.upperStreakL2P = Math.min(SPLIT_TARGET, next.upperStreakL2P + 1);
+    } else {
+      next.upperStreakP2L = Math.min(SPLIT_TARGET, next.upperStreakP2L + 1);
+    }
+    if (next.upperStreakP2L >= SPLIT_TARGET && next.upperStreakL2P >= SPLIT_TARGET) {
       next.upperMastered = true;
     }
   }
@@ -241,8 +335,11 @@ export function computeTargetWorkingSize(recentHuntResults = []) {
  */
 function progressWeight(p) {
   if (p.needsRelearning) return 1000 + p.relearnStreak;
-  if (p.phase === "split") return 100 + p.lowerStreak * 10 + p.upperStreak;
-  if (p.pairedStreak > 0) return 10 + p.pairedStreak;
+  if (p.phase === "split") {
+    return 100 + (p.lowerStreakP2L + p.lowerStreakL2P) * 10 + (p.upperStreakP2L + p.upperStreakL2P);
+  }
+  const pairedSum = p.pairedStreakP2L + p.pairedStreakL2P;
+  if (pairedSum > 0) return 10 + pairedSum;
   if (p.attempts > 0) return 1;
   return 0;
 }
@@ -294,13 +391,12 @@ export function syncInProgressSet(
       }))
       .filter((item) => !item.progress.needsRelearning);
 
-    if (!deferrable.length) break; // Never eject a re-learning sound
+    if (!deferrable.length) break;
 
     deferrable.sort((a, b) => {
       const wa = progressWeight(a.progress);
       const wb = progressWeight(b.progress);
       if (wa !== wb) return wa - wb;
-      // Tie-break: defer the later curriculum letter first
       return b.order - a.order;
     });
 
@@ -324,8 +420,20 @@ export function syncInProgressSet(
       .filter((item) => !seen.has(item.id) && !item.progress.mastered);
 
     candidates.sort((a, b) => {
-      const aStarted = a.progress.phase === "split" || a.progress.pairedStreak > 0 || a.progress.attempts > 0 ? 0 : 1;
-      const bStarted = b.progress.phase === "split" || b.progress.pairedStreak > 0 || b.progress.attempts > 0 ? 0 : 1;
+      const aStarted =
+        a.progress.phase === "split" ||
+        a.progress.pairedStreakP2L > 0 ||
+        a.progress.pairedStreakL2P > 0 ||
+        a.progress.attempts > 0
+          ? 0
+          : 1;
+      const bStarted =
+        b.progress.phase === "split" ||
+        b.progress.pairedStreakP2L > 0 ||
+        b.progress.pairedStreakL2P > 0 ||
+        b.progress.attempts > 0
+          ? 0
+          : 1;
       if (aStarted !== bStarted) return aStarted - bStarted;
       return a.order - b.order;
     });
@@ -354,12 +462,10 @@ export function pickDrillForm(rawProgress, lastForm = null, rng = Math.random) {
     if (p.upperMastered) {
       return "lower";
     }
-    if (p.upperStreak < p.lowerStreak) {
-      return "upper";
-    }
-    if (p.lowerStreak < p.upperStreak) {
-      return "lower";
-    }
+    const upperSum = p.upperStreakP2L + p.upperStreakL2P;
+    const lowerSum = p.lowerStreakP2L + p.lowerStreakL2P;
+    if (upperSum < lowerSum) return "upper";
+    if (lowerSum < upperSum) return "lower";
     return lastForm === "upper" ? "lower" : "upper";
   }
 
@@ -376,7 +482,41 @@ export function pickDrillForm(rawProgress, lastForm = null, rng = Math.random) {
 }
 
 /**
- * Pick the next target sound for Sound Hunt:
+ * Choose which direction ("p2l" | "l2p") to drill for a given letter & form.
+ */
+export function pickDrillDirection(rawProgress, form = "paired", lastDirection = null, rng = Math.random) {
+  const p = normalizeLetterProgress(rawProgress);
+
+  if (p.phase === "paired") {
+    const p2lDone = p.pairedStreakP2L >= PAIRED_TARGET;
+    const l2pDone = p.pairedStreakL2P >= PAIRED_TARGET;
+    if (p2lDone && !l2pDone) return "l2p";
+    if (l2pDone && !p2lDone) return "p2l";
+    if (p.pairedStreakP2L < p.pairedStreakL2P) return "p2l";
+    if (p.pairedStreakL2P < p.pairedStreakP2L) return "l2p";
+    return lastDirection === "p2l" ? "l2p" : "p2l";
+  }
+
+  if (p.phase === "split") {
+    const sP2L = form === "upper" ? p.upperStreakP2L : p.lowerStreakP2L;
+    const sL2P = form === "upper" ? p.upperStreakL2P : p.lowerStreakL2P;
+    const p2lDone = sP2L >= SPLIT_TARGET;
+    const l2pDone = sL2P >= SPLIT_TARGET;
+    if (p2lDone && !l2pDone) return "l2p";
+    if (l2pDone && !p2lDone) return "p2l";
+    if (sP2L < sL2P) return "p2l";
+    if (sL2P < sP2L) return "l2p";
+    return lastDirection === "p2l" ? "l2p" : "p2l";
+  }
+
+  // Mastered review or re-learning: alternate cleanly so both directions stay sharp
+  if (lastDirection === "p2l") return "l2p";
+  if (lastDirection === "l2p") return "p2l";
+  return rng() < 0.5 ? "p2l" : "l2p";
+}
+
+/**
+ * Pick the next target sound for Sound Hunt / Sound Match:
  *   ~80% from inProgressIds, ~20% from mastered (non-relearning) review sounds.
  */
 export function pickSoundTarget(

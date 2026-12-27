@@ -302,9 +302,9 @@ function getMasteredCount() {
   return data.sounds.filter((s) => Mastery.getLetterProgress(state.letterMastery, s.id).mastered).length;
 }
 
-function recordSoundAttempt(soundId, form, passed) {
+function recordSoundAttempt(soundId, form, passed, direction = "p2l") {
   const prev = Mastery.getLetterProgress(state.letterMastery, soundId);
-  const result = Mastery.recordAttempt(prev, form, passed);
+  const result = Mastery.recordAttempt(prev, form, passed, Date.now(), direction);
   state.letterMastery[soundId] = result.progress;
   state.progression.recentHuntResults = [
     ...state.progression.recentHuntResults,
@@ -512,7 +512,8 @@ function renderHub() {
         ),
         ...inProgressSounds.map((s) => {
           const p = Mastery.getLetterProgress(state.letterMastery, s.id);
-          const stageNum = p.phase === "split" ? 2 : p.pairedStreak > 0 ? 1 : 0;
+          const stageNum =
+            p.phase === "split" ? 2 : p.pairedStreakP2L + p.pairedStreakL2P > 0 ? 1 : 0;
           return `<div class="garden-pot-slot is-growing" aria-hidden="true">
             <span class="pot-plant">${renderPlantSvg(stageNum, getFlowerMeta(s.id).color)}</span>
             <span class="pot-base">${renderPotSvg("", false)}</span>
@@ -683,15 +684,15 @@ function renderParentModal() {
         return `<div class="mastery-cell is-split${activeCls}">
           <div class="mastery-cell-label">${s.upper} ${s.lower}</div>
           <div class="mastery-cell-split-badges">
-            <span class="mini-badge ${p.upperMastered ? "done" : "upper"}">${s.upper} ${p.upperStreak}/${Mastery.SPLIT_TARGET}</span>
-            <span class="mini-badge lower">${s.lower} ${p.lowerStreak}/${Mastery.SPLIT_TARGET}</span>
+            <span class="mini-badge ${p.upperMastered ? "done" : "upper"}">${s.upper} ${p.upperStreakP2L}/${Mastery.SPLIT_TARGET}·${p.upperStreakL2P}/${Mastery.SPLIT_TARGET}</span>
+            <span class="mini-badge lower">${s.lower} ${p.lowerStreakP2L}/${Mastery.SPLIT_TARGET}·${p.lowerStreakL2P}/${Mastery.SPLIT_TARGET}</span>
           </div>
           ${recentMeta}
         </div>`;
       }
       return `<div class="mastery-cell is-paired${activeCls}">
         <div class="mastery-cell-label">${s.upper} ${s.lower}</div>
-        <div class="mastery-cell-meta">${p.attempts > 0 ? `Paired ${p.pairedStreak}/${Mastery.PAIRED_TARGET}` : isInProgress ? "New · In Progress" : "Waiting"}</div>
+        <div class="mastery-cell-meta">${p.attempts > 0 ? `👂${p.pairedStreakP2L}/${Mastery.PAIRED_TARGET} 👁${p.pairedStreakL2P}/${Mastery.PAIRED_TARGET}` : isInProgress ? "New · In Progress" : "Waiting"}</div>
         ${recentMeta}
       </div>`;
     })
@@ -706,13 +707,13 @@ function renderParentModal() {
     inProgressEl.innerHTML = inProgressSounds
       .map((s) => {
         const p = Mastery.getLetterProgress(state.letterMastery, s.id);
-        let status = `Paired ${p.pairedStreak}/${Mastery.PAIRED_TARGET}`;
+        let status = `👂${p.pairedStreakP2L}/${Mastery.PAIRED_TARGET} · 👁${p.pairedStreakL2P}/${Mastery.PAIRED_TARGET}`;
         let chipCls = "in-progress-chip";
         if (p.needsRelearning) {
           status = `Re-learn ${p.relearnStreak}/${Mastery.RELEARN_TARGET}`;
           chipCls += " relearning";
         } else if (p.phase === "split") {
-          status = `${s.upper} ${p.upperStreak}/${Mastery.SPLIT_TARGET} · ${s.lower} ${p.lowerStreak}/${Mastery.SPLIT_TARGET}`;
+          status = `${s.upper} ${p.upperStreakP2L}/${Mastery.SPLIT_TARGET}·${p.upperStreakL2P}/${Mastery.SPLIT_TARGET} | ${s.lower} ${p.lowerStreakP2L}/${Mastery.SPLIT_TARGET}·${p.lowerStreakL2P}/${Mastery.SPLIT_TARGET}`;
           chipCls += " split";
         }
         const attemptsText = p.attempts > 0 ? `${p.passes}/${p.attempts}` : "New";

@@ -61,17 +61,22 @@ function renderBeeSvg() {
 }
 
 /**
- * Mode 1: Sound Hunt (Letter -> Sound, Paired-to-Split Mastery)
+ * Mode 1: Bidirectional Sound Hunt / Sound Match
  *
- * Letters begin paired (e.g. "M m") until 3 clean first-try passes in a row.
- * Then they split into separate Uppercase and Lowercase drills.
- * 2 clean first-try passes in a row on Lowercase after splitting unlocks
+ *   - "p2l" (Phoneme -> Letter): hear a sound, tap the matching letter card.
+ *   - "l2p" (Letter -> Phoneme): see a letter, listen to 2-3 sounds (auto-played
+ *     in sequence, with a Play button underneath each box), tap the matching box.
+ *
+ * Letters begin paired (e.g. "M m") until 3 clean first-try passes in a row in
+ * EACH direction. Then they split into separate Uppercase and Lowercase drills.
+ * 2 clean first-try passes in a row on Lowercase in BOTH directions unlocks
  * the letter's unique botanical flower!
  */
 export function startSoundHunt(container, ctx) {
   let disposed = false;
   let lastTargetId = null;
   let lastForm = null;
+  let lastDirection = null;
   let roundTimer = null;
   let locked = false;
 
@@ -90,8 +95,10 @@ export function startSoundHunt(container, ctx) {
       ctx.allSounds[0];
     const progress = ctx.mastery.getLetterProgress(masteryMap, target.id);
     const drillForm = ctx.mastery.pickDrillForm(progress, lastForm);
+    const drillDirection = ctx.mastery.pickDrillDirection(progress, drillForm, lastDirection);
     lastTargetId = target.id;
     lastForm = drillForm;
+    lastDirection = drillDirection;
 
     // Build distractor pool strictly from introduced sounds (in-progress + mastered)
     const inProgressSet = new Set(inProgressIds);
@@ -124,7 +131,7 @@ export function startSoundHunt(container, ctx) {
       }
     }
 
-    return { target, drillForm, progress, cards: shuffle(chosen) };
+    return { target, drillForm, drillDirection, progress, cards: shuffle(chosen) };
   }
 
   function formatCardContent(card, drillForm) {
@@ -136,21 +143,33 @@ export function startSoundHunt(container, ctx) {
 
   function renderCaseSymbolSvg(isUpper) {
     if (isUpper) {
-      // Generic tall block on a baseline = uppercase (zero letter hint)
       return `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
         <line x1="2" y1="16.5" x2="18" y2="16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity="0.45"/>
         <rect x="4.5" y="3" width="11" height="12.5" rx="2.5" fill="currentColor"/>
       </svg>`;
     }
-    // Generic short block on the same baseline = lowercase (zero letter hint)
     return `<svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
       <line x1="2" y1="16.5" x2="18" y2="16.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity="0.45"/>
       <rect x="6" y="8.5" width="8" height="7" rx="2.2" fill="currentColor"/>
     </svg>`;
   }
 
+  function renderDirIconSvg(dir) {
+    if (dir === "p2l") {
+      // Tiny speaker icon (sound -> letter)
+      return `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+        <path d="M3 7.5H6L10.5 4V16L6 12.5H3Z" fill="currentColor"/>
+        <path d="M13 7Q15.5 10 13 13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>`;
+    }
+    // Tiny eye/card icon (letter -> sound)
+    return `<svg viewBox="0 0 20 20" width="14" height="14" aria-hidden="true">
+      <rect x="3" y="3.5" width="14" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.9"/>
+      <circle cx="10" cy="10" r="2.2" fill="currentColor"/>
+    </svg>`;
+  }
+
   function renderGenericFlowerSvg() {
-    // Neutral blossom icon so flower species cannot spoil the target letter
     return `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
       <circle cx="12" cy="6.5" r="3.6" fill="#F4C430" stroke="#5C4033" stroke-width="1.2"/>
       <circle cx="17.2" cy="10.3" r="3.6" fill="#F4C430" stroke="#5C4033" stroke-width="1.2"/>
@@ -161,7 +180,22 @@ export function startSoundHunt(container, ctx) {
     </svg>`;
   }
 
-  function renderStreakIndicator(drillForm, progress) {
+  function renderSoundDotsSvg(count) {
+    const cxList = count === 1 ? [36] : count === 2 ? [24, 48] : [18, 36, 54];
+    const dots = cxList
+      .map((cx) => `<circle cx="${cx}" cy="24" r="7" fill="currentColor"/>`)
+      .join("");
+    return `<svg viewBox="0 0 72 48" width="72" height="48" aria-hidden="true">${dots}</svg>`;
+  }
+
+  function renderMiniSpeakerSvg() {
+    return `<svg viewBox="0 0 28 28" width="26" height="26" aria-hidden="true">
+      <path d="M5 10.5H10L16 5.5V22.5L10 17.5H5Z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M19.5 10Q23 14 19.5 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+    </svg>`;
+  }
+
+  function renderStreakIndicator(drillForm, drillDirection, progress) {
     if (progress.phase === "mastered" && progress.needsRelearning) {
       const filled = progress.relearnStreak;
       const total = ctx.mastery.RELEARN_TARGET;
@@ -177,28 +211,91 @@ export function startSoundHunt(container, ctx) {
       </div>`;
     }
 
-    if (progress.phase === "paired") {
-      const filled = progress.pairedStreak;
-      const total = ctx.mastery.PAIRED_TARGET;
-      return `<div class="hunt-streak-bar is-paired" aria-label="Paired progress">
-        ${Array.from({ length: total }, (_, i) => `<span class="streak-pip ${i < filled ? "filled" : ""}"></span>`).join("")}
-      </div>`;
-    }
-
+    const isPaired = progress.phase === "paired";
     const isUpper = drillForm === "upper";
-    const filled = isUpper ? progress.upperStreak : progress.lowerStreak;
-    const total = ctx.mastery.SPLIT_TARGET;
-    return `<div class="hunt-streak-bar is-split ${isUpper ? "form-upper" : "form-lower"}" aria-label="${isUpper ? "Uppercase" : "Lowercase"} progress">
-      <span class="streak-case-chip">${renderCaseSymbolSvg(isUpper)}</span>
-      ${Array.from({ length: total }, (_, i) => `<span class="streak-pip ${i < filled ? "filled" : ""}"></span>`).join("")}
+    const total = isPaired ? ctx.mastery.PAIRED_TARGET : ctx.mastery.SPLIT_TARGET;
+    const p2lFilled = isPaired
+      ? progress.pairedStreakP2L
+      : isUpper
+        ? progress.upperStreakP2L
+        : progress.lowerStreakP2L;
+    const l2pFilled = isPaired
+      ? progress.pairedStreakL2P
+      : isUpper
+        ? progress.upperStreakL2P
+        : progress.lowerStreakL2P;
+
+    const caseBadge = isPaired
+      ? ""
+      : `<span class="streak-case-chip">${renderCaseSymbolSvg(isUpper)}</span>`;
+
+    const barCls = isPaired
+      ? "hunt-streak-bar is-paired hunt-streak-dual"
+      : `hunt-streak-bar is-split hunt-streak-dual ${isUpper ? "form-upper" : "form-lower"}`;
+
+    return `<div class="${barCls}" aria-label="${isPaired ? "Paired" : isUpper ? "Uppercase" : "Lowercase"} dual-direction progress">
+      ${caseBadge}
+      <span class="streak-dir-group ${drillDirection === "p2l" ? "is-active-dir" : ""}" aria-hidden="true">
+        <span class="streak-dir-icon">${renderDirIconSvg("p2l")}</span>
+        ${Array.from({ length: total }, (_, i) => `<span class="streak-pip ${i < p2lFilled ? "filled" : ""}"></span>`).join("")}
+      </span>
+      <span class="streak-dir-divider" aria-hidden="true"></span>
+      <span class="streak-dir-group ${drillDirection === "l2p" ? "is-active-dir" : ""}" aria-hidden="true">
+        <span class="streak-dir-icon">${renderDirIconSvg("l2p")}</span>
+        ${Array.from({ length: total }, (_, i) => `<span class="streak-pip ${i < l2pFilled ? "filled" : ""}"></span>`).join("")}
+      </span>
     </div>`;
   }
 
-  function renderRound() {
-    if (disposed) return;
-    locked = false;
+  function handleCorrect(target, drillForm, drillDirection, btn, streakWrap, roundHadMiss) {
+    locked = true;
+    btn.classList.add("celebrate");
+    btn.insertAdjacentHTML("beforeend", renderWateringOverlay(ctx.svgs.wateringCan()));
+
+    if (!roundHadMiss) {
+      const { progress: nextProg, event } = ctx.recordSoundAttempt(
+        target.id,
+        drillForm,
+        true,
+        drillDirection
+      );
+      streakWrap.innerHTML = renderStreakIndicator(drillForm, drillDirection, nextProg);
+
+      if (event === "split") {
+        ctx.audio.playSfx("split");
+        ctx.audio.playPhoneme(target.phonemeId, target.tts, { interrupt: false });
+        ctx.awardGrowth("hunt", target.letter, { suppressBloomToast: true });
+        ctx.celebrateLetterSplit(target);
+        schedule(renderRound, 2000);
+        return;
+      }
+
+      if (event === "mastered") {
+        ctx.audio.playSfx("mastery");
+        ctx.audio.playPhoneme(target.phonemeId, target.tts, { interrupt: false });
+        ctx.awardGrowth("hunt", target.letter, { suppressBloomToast: true });
+        ctx.celebrateLetterMastery(target);
+        schedule(renderRound, 2900);
+        return;
+      }
+
+      if (event === "relearn_complete") {
+        ctx.audio.playSfx("bloom");
+        ctx.audio.playPhoneme(target.phonemeId, target.tts, { interrupt: false });
+        ctx.awardGrowth("hunt", target.letter);
+        schedule(renderRound, 1750);
+        return;
+      }
+    }
+
+    ctx.audio.playSfx("water");
+    ctx.audio.playPhoneme(target.phonemeId, target.tts);
+    ctx.awardGrowth("hunt", target.letter);
+    schedule(renderRound, 1650);
+  }
+
+  function renderP2LRound(target, drillForm, cards, initialProgress) {
     let roundHadMiss = false;
-    const { target, drillForm, progress: initialProgress, cards } = pickRound();
     let currentProgress = initialProgress;
 
     container.innerHTML = `
@@ -208,7 +305,7 @@ export function startSoundHunt(container, ctx) {
             ${ctx.svgs.speaker()}
           </button>
           <div id="huntStreakWrap">
-            ${renderStreakIndicator(drillForm, currentProgress)}
+            ${renderStreakIndicator(drillForm, "p2l", currentProgress)}
           </div>
         </div>
         <div class="cards-grid count-${cards.length}" id="huntCards">
@@ -262,57 +359,17 @@ export function startSoundHunt(container, ctx) {
         if (!picked) return;
 
         if (picked.id === target.id) {
-          locked = true;
-          btn.classList.add("celebrate");
-          btn.insertAdjacentHTML("beforeend", renderWateringOverlay(ctx.svgs.wateringCan()));
-
-          if (!roundHadMiss) {
-            const { progress: nextProg, event } = ctx.recordSoundAttempt(target.id, drillForm, true);
-            currentProgress = nextProg;
-            streakWrap.innerHTML = renderStreakIndicator(drillForm, currentProgress);
-
-            if (event === "split") {
-              ctx.audio.playSfx("split");
-              ctx.audio.playPhoneme(target.phonemeId, target.tts, { interrupt: false });
-              ctx.awardGrowth("hunt", target.letter, { suppressBloomToast: true });
-              ctx.celebrateLetterSplit(target);
-              schedule(renderRound, 2000);
-              return;
-            }
-
-            if (event === "mastered") {
-              ctx.audio.playSfx("mastery");
-              ctx.audio.playPhoneme(target.phonemeId, target.tts, { interrupt: false });
-              ctx.awardGrowth("hunt", target.letter, { suppressBloomToast: true });
-              ctx.celebrateLetterMastery(target);
-              schedule(renderRound, 2900);
-              return;
-            }
-
-            if (event === "relearn_complete") {
-              ctx.audio.playSfx("bloom");
-              ctx.audio.playPhoneme(target.phonemeId, target.tts, { interrupt: false });
-              ctx.awardGrowth("hunt", target.letter);
-              schedule(renderRound, 1750);
-              return;
-            }
-          }
-
-          ctx.audio.playSfx("water");
-          ctx.audio.playPhoneme(target.phonemeId, target.tts);
-          ctx.awardGrowth("hunt", target.letter);
-          schedule(renderRound, 1650);
+          handleCorrect(target, drillForm, "p2l", btn, streakWrap, roundHadMiss);
         } else {
-          // Gentle ear-learning feedback: play tapped letter's actual sound and dim briefly
           ctx.audio.playPhoneme(picked.phonemeId, picked.tts);
           btn.classList.add("soft-dim");
           nudgeSpeaker();
 
           if (!roundHadMiss) {
             roundHadMiss = true;
-            const { progress: nextProg } = ctx.recordSoundAttempt(target.id, drillForm, false);
+            const { progress: nextProg } = ctx.recordSoundAttempt(target.id, drillForm, false, "p2l");
             currentProgress = nextProg;
-            streakWrap.innerHTML = renderStreakIndicator(drillForm, currentProgress);
+            streakWrap.innerHTML = renderStreakIndicator(drillForm, "p2l", currentProgress);
           }
 
           setTimeout(() => {
@@ -322,8 +379,173 @@ export function startSoundHunt(container, ctx) {
       });
     });
 
-    // Speak target sound immediately as round appears
     playTarget();
+  }
+
+  function renderL2PRound(target, drillForm, cards, initialProgress) {
+    let roundHadMiss = false;
+    let currentProgress = initialProgress;
+    let playToken = 0;
+
+    const isDigraph = target.lower.length > 1;
+    const targetCls = `target-letter-display form-${drillForm}${isDigraph ? " is-digraph" : ""}`;
+    const targetLabel =
+      drillForm === "paired"
+        ? `${target.upper} ${target.lower}`
+        : drillForm === "upper"
+          ? target.upper
+          : target.lower;
+
+    container.innerHTML = `
+      <div class="play-view sound-match-view">
+        <div class="sound-match-prompt">
+          <div class="sound-match-top-row">
+            <div class="${targetCls}" aria-label="${targetLabel}">
+              ${formatCardContent(target, drillForm)}
+            </div>
+            <button type="button" class="speaker-btn sound-match-replay" id="matchReplayAll" aria-label="Play all sounds">
+              ${ctx.svgs.speaker()}
+            </button>
+          </div>
+          <div id="huntStreakWrap">
+            ${renderStreakIndicator(drillForm, "l2p", currentProgress)}
+          </div>
+        </div>
+        <div class="sound-match-grid count-${cards.length}" id="matchGrid">
+          ${cards
+            .map(
+              (card, idx) => `
+              <div class="sound-choice-col" data-col-idx="${idx}">
+                <button
+                  type="button"
+                  class="choice-card sound-choice-box slot-${idx % 3}"
+                  data-sound-id="${card.id}"
+                  data-idx="${idx}"
+                  aria-label="Choose sound ${idx + 1}"
+                >
+                  <span class="sound-box-dots">${renderSoundDotsSvg(idx + 1)}</span>
+                  <span class="sound-box-wave" aria-hidden="true"></span>
+                </button>
+                <button
+                  type="button"
+                  class="sound-listen-btn"
+                  data-sound-id="${card.id}"
+                  data-idx="${idx}"
+                  aria-label="Play sound ${idx + 1}"
+                >
+                  ${renderMiniSpeakerSvg()}
+                </button>
+              </div>`
+            )
+            .join("")}
+        </div>
+      </div>
+    `;
+
+    const replayBtn = container.querySelector("#matchReplayAll");
+    const streakWrap = container.querySelector("#huntStreakWrap");
+    const boxes = Array.from(container.querySelectorAll(".sound-choice-box"));
+
+    const setPlayingIdx = (idx) => {
+      boxes.forEach((box, i) => {
+        box.classList.toggle("is-playing", i === idx);
+      });
+    };
+
+    const nudgeReplay = () => {
+      replayBtn.classList.remove("nudge");
+      void replayBtn.offsetWidth;
+      replayBtn.classList.add("nudge");
+    };
+
+    const playAllSequence = () => {
+      if (disposed || locked) return;
+      playToken += 1;
+      const myToken = playToken;
+      const items = cards.map((c) => ({ phonemeId: c.phonemeId, tts: c.tts }));
+      ctx.audio.playPhonemeSequence(items, (stepIdx) => {
+        if (disposed || locked || myToken !== playToken) return;
+        setPlayingIdx(stepIdx);
+      });
+    };
+
+    const playSingleOption = (idx) => {
+      if (disposed || locked) return;
+      const opt = cards[idx];
+      if (!opt) return;
+      playToken += 1;
+      const myToken = playToken;
+      setPlayingIdx(idx);
+      ctx.audio.playPhoneme(opt.phonemeId, opt.tts).then(() => {
+        if (!disposed && myToken === playToken) {
+          setPlayingIdx(-1);
+        }
+      });
+    };
+
+    replayBtn.addEventListener("click", () => {
+      if (locked) return;
+      nudgeReplay();
+      playAllSequence();
+    });
+
+    container.querySelectorAll(".sound-listen-btn").forEach((listenBtn) => {
+      listenBtn.addEventListener("click", () => {
+        if (locked) return;
+        const idx = Number(listenBtn.dataset.idx);
+        playSingleOption(idx);
+      });
+    });
+
+    boxes.forEach((box) => {
+      box.addEventListener("click", () => {
+        if (locked) return;
+        const soundId = box.dataset.soundId;
+        const picked = cards.find((c) => c.id === soundId);
+        if (!picked) return;
+
+        playToken += 1;
+        setPlayingIdx(-1);
+
+        if (picked.id === target.id) {
+          handleCorrect(target, drillForm, "l2p", box, streakWrap, roundHadMiss);
+        } else {
+          ctx.audio.playPhoneme(picked.phonemeId, picked.tts);
+          const col = box.closest(".sound-choice-col");
+          box.classList.add("soft-dim");
+          if (col) col.classList.add("soft-dim");
+          nudgeReplay();
+
+          if (!roundHadMiss) {
+            roundHadMiss = true;
+            const { progress: nextProg } = ctx.recordSoundAttempt(target.id, drillForm, false, "l2p");
+            currentProgress = nextProg;
+            streakWrap.innerHTML = renderStreakIndicator(drillForm, "l2p", currentProgress);
+          }
+
+          setTimeout(() => {
+            if (!disposed) {
+              box.classList.remove("soft-dim");
+              if (col) col.classList.remove("soft-dim");
+            }
+          }, 900);
+        }
+      });
+    });
+
+    // Auto-play 1 -> 2 -> 3 on round start
+    playAllSequence();
+  }
+
+  function renderRound() {
+    if (disposed) return;
+    locked = false;
+    const { target, drillForm, drillDirection, progress, cards } = pickRound();
+    if (drillDirection === "l2p") {
+      renderL2PRound(target, drillForm, cards, progress);
+    } else {
+      renderP2LRound(target, drillForm, cards, progress);
+    }
   }
 
   renderRound();
