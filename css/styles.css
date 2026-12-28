@@ -1025,6 +1025,22 @@ a:focus-visible {
   border-color: #DCE3DC;
 }
 
+.choice-card.eliminated,
+.choice-card:disabled {
+  pointer-events: none;
+  cursor: default;
+  transform: scale(0.96);
+  box-shadow: none;
+}
+
+.choice-card.eliminated:hover,
+.choice-card.eliminated:active,
+.choice-card:disabled:hover,
+.choice-card:disabled:active {
+  transform: scale(0.96);
+  box-shadow: none;
+}
+
 /* Correct card celebration */
 .choice-card.celebrate {
   border-color: var(--sprout-green);

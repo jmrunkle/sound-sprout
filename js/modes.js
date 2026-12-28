@@ -424,7 +424,7 @@ export function startSoundHunt(container, ctx) {
 
     container.querySelectorAll(".letter-card").forEach((btn) => {
       btn.addEventListener("click", () => {
-        if (locked) return;
+        if (locked || btn.disabled) return;
         const soundId = btn.dataset.soundId;
         const picked = cards.find((c) => c.id === soundId);
         if (!picked) return;
@@ -438,7 +438,9 @@ export function startSoundHunt(container, ctx) {
               if (!disposed && !locked) nudgeSpeaker();
             }
           });
-          btn.classList.add("soft-dim");
+          btn.disabled = true;
+          btn.setAttribute("aria-disabled", "true");
+          btn.classList.add("soft-dim", "eliminated");
 
           if (!roundHadMiss) {
             roundHadMiss = true;
@@ -446,10 +448,6 @@ export function startSoundHunt(container, ctx) {
             currentProgress = nextProg;
             streakWrap.innerHTML = renderStreakIndicator(drillForm, "p2l", currentProgress);
           }
-
-          setTimeout(() => {
-            if (!disposed && !locked) btn.classList.remove("soft-dim");
-          }, 1800);
         }
       });
     });
@@ -574,7 +572,7 @@ export function startSoundHunt(container, ctx) {
 
     boxes.forEach((box) => {
       box.addEventListener("click", () => {
-        if (locked) return;
+        if (locked || box.disabled) return;
         const soundId = box.dataset.soundId;
         const picked = cards.find((c) => c.id === soundId);
         if (!picked) return;
@@ -599,7 +597,9 @@ export function startSoundHunt(container, ctx) {
               .join(" ");
             dotsEl.outerHTML = `<span class="${cls}">${revealed.html}</span>`;
           }
-          box.classList.add("is-revealed", "soft-dim");
+          box.disabled = true;
+          box.setAttribute("aria-disabled", "true");
+          box.classList.add("is-revealed", "soft-dim", "eliminated");
           if (revealed.label) {
             box.setAttribute("aria-label", revealed.label);
           }
@@ -744,7 +744,7 @@ export function startOralBlend(container, ctx) {
 
     container.querySelectorAll(".picture-card").forEach((btn) => {
       btn.addEventListener("click", () => {
-        if (locked) return;
+        if (locked || btn.disabled) return;
         const wordId = btn.dataset.wordId;
         const picked = cards.find((c) => c.id === wordId);
         if (!picked) return;
@@ -760,11 +760,10 @@ export function startOralBlend(container, ctx) {
           schedule(renderRound, 1850);
         } else {
           ctx.audio.playWord(picked.word);
-          btn.classList.add("soft-dim");
+          btn.disabled = true;
+          btn.setAttribute("aria-disabled", "true");
+          btn.classList.add("soft-dim", "eliminated");
           nudgeSpeaker();
-          setTimeout(() => {
-            if (!disposed) btn.classList.remove("soft-dim");
-          }, 900);
         }
       });
     });
@@ -886,7 +885,7 @@ export function startWordMatch(container, ctx) {
 
     container.querySelectorAll(".word-card").forEach((btn) => {
       btn.addEventListener("click", () => {
-        if (locked) return;
+        if (locked || btn.disabled) return;
         const wordId = btn.dataset.wordId;
         const picked = cards.find((c) => c.id === wordId);
         if (!picked) return;
@@ -902,11 +901,10 @@ export function startWordMatch(container, ctx) {
           schedule(renderRound, 1850);
         } else {
           ctx.audio.playWord(picked.word);
-          btn.classList.add("soft-dim");
+          btn.disabled = true;
+          btn.setAttribute("aria-disabled", "true");
+          btn.classList.add("soft-dim", "eliminated");
           nudgeSpeaker();
-          setTimeout(() => {
-            if (!disposed) btn.classList.remove("soft-dim");
-          }, 900);
         }
       });
     });
