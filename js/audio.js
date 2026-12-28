@@ -289,6 +289,64 @@ async function playWrongLetterCoaching(wrongSound, targetSound, opts = {}) {
   await playPhonemeInternal(targetSound.phonemeId, targetSound.tts, 0.85, playbackId);
 }
 
+async function playWrongBlendCoaching(wrongWord, targetWord, opts = {}) {
+  unlock();
+  stopAll();
+  const playbackId = activePlaybackId;
+  const pauseMs = opts.pauseMs ?? 900;
+  const { onWrongPhonemeStep, onTargetStart, onTargetPhonemeStep } = opts;
+
+  const safeCall = (fn, arg) => {
+    if (typeof fn === "function") {
+      try {
+        fn(arg);
+      } catch {
+        // Never break coaching audio if UI callback throws.
+      }
+    }
+  };
+
+  if (muted || playbackId !== activePlaybackId) return;
+  await playPromptInternal(`that_is_${wrongWord.word}`, `That is ${wrongWord.word}`, 0.92, playbackId, 4500);
+  if (muted || playbackId !== activePlaybackId) return;
+  await wait(320, playbackId);
+
+  for (let i = 0; i < wrongWord.phonemes.length; i += 1) {
+    if (muted || playbackId !== activePlaybackId) {
+      safeCall(onWrongPhonemeStep, -1);
+      return;
+    }
+    safeCall(onWrongPhonemeStep, i);
+    await playPhonemeInternal(wrongWord.phonemes[i], wrongWord.tts[i], 0.84, playbackId);
+    if (i < wrongWord.phonemes.length - 1 && playbackId === activePlaybackId) {
+      await wait(340, playbackId);
+    }
+  }
+  safeCall(onWrongPhonemeStep, -1);
+
+  if (muted || playbackId !== activePlaybackId) return;
+  await wait(pauseMs, playbackId);
+  if (muted || playbackId !== activePlaybackId) return;
+
+  safeCall(onTargetStart);
+  await playPromptInternal("which_image_is", "Which image is", 0.94, playbackId, 4500);
+  if (muted || playbackId !== activePlaybackId) return;
+  await wait(180, playbackId);
+
+  for (let i = 0; i < targetWord.phonemes.length; i += 1) {
+    if (muted || playbackId !== activePlaybackId) {
+      safeCall(onTargetPhonemeStep, -1);
+      return;
+    }
+    safeCall(onTargetPhonemeStep, i);
+    await playPhonemeInternal(targetWord.phonemes[i], targetWord.tts[i], 0.84, playbackId);
+    if (i < targetWord.phonemes.length - 1 && playbackId === activePlaybackId) {
+      await wait(380, playbackId);
+    }
+  }
+  safeCall(onTargetPhonemeStep, -1);
+}
+
 async function playPhoneme(phonemeId, ttsFallback, opts = {}) {
   unlock();
   const { interrupt = true, rate = 0.86 } = opts;
@@ -464,6 +522,7 @@ export const AudioEngine = {
   playWord,
   playPhonemeSequence,
   playWrongLetterCoaching,
+  playWrongBlendCoaching,
   playSfx,
   setMuted,
   setSfxEnabled,

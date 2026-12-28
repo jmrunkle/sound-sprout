@@ -1010,12 +1010,46 @@ a:focus-visible {
 .picture-card {
   min-height: 210px;
   border-color: var(--sunlit-soft);
+  flex-direction: column;
+  gap: 6px;
 }
 
 .picture-card > svg {
   width: 100%;
   max-width: 156px;
   height: auto;
+  transition: max-width 0.2s ease;
+}
+
+.picture-card.has-word-reveal > svg {
+  max-width: 118px;
+}
+
+.picture-card.has-word-reveal.eliminated {
+  opacity: 0.78;
+}
+
+.picture-word-reveal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.08em;
+  font-family: var(--letter-font);
+  font-size: clamp(1.7rem, 3.6vw, 2.35rem);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: 0.06em;
+  color: var(--soil-brown);
+}
+
+.reveal-ltr {
+  display: inline-block;
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+
+.reveal-ltr.is-speaking {
+  color: var(--sprout-dark);
+  transform: scale(1.2);
 }
 
 /* Gentle wrong-tap dim (zero harsh buzz or red shake) */

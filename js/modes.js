@@ -759,11 +759,39 @@ export function startOralBlend(container, ctx) {
           ctx.awardGrowth("blend", target.word);
           schedule(renderRound, 1850);
         } else {
-          ctx.audio.playWord(picked.word);
           btn.disabled = true;
           btn.setAttribute("aria-disabled", "true");
-          btn.classList.add("soft-dim", "eliminated");
-          nudgeSpeaker();
+          btn.classList.add("soft-dim", "eliminated", "has-word-reveal");
+
+          let letterEls = [];
+          if (!btn.querySelector(".picture-word-reveal")) {
+            btn.insertAdjacentHTML(
+              "beforeend",
+              `<span class="picture-word-reveal" aria-hidden="true">${picked.letters
+                .map((ltr, i) => `<span class="reveal-ltr" data-ltr-idx="${i}">${ltr}</span>`)
+                .join("")}</span>`
+            );
+          }
+          letterEls = Array.from(btn.querySelectorAll(".reveal-ltr"));
+
+          const highlightWrongLetter = (idx) => {
+            letterEls.forEach((el, i) => {
+              el.classList.toggle("is-speaking", i === idx);
+            });
+          };
+
+          ctx.audio.playWrongBlendCoaching(picked, target, {
+            pauseMs: 900,
+            onWrongPhonemeStep: (stepIdx) => {
+              if (!disposed) highlightWrongLetter(stepIdx);
+            },
+            onTargetStart: () => {
+              if (!disposed && !locked) nudgeSpeaker();
+            },
+            onTargetPhonemeStep: (stepIdx) => {
+              if (!disposed && !locked) highlightDot(stepIdx);
+            }
+          });
         }
       });
     });
